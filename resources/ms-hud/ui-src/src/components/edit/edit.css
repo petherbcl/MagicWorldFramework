@@ -1,0 +1,178 @@
+/* ms-hud edit mode (TASK-15): layer, overlay boxes, panel, rows, status line. Port of the "EDIT MODE" and "EDIT PANEL"
+   sections of docs/design/mockups/hud.css (the mockup is the reference).
+   The controls themselves (.btn, .edit-handle, .switch, .seg, .anchor-btn) live in ../../components.css (TASK-16).
+   Rules: only opacity and transform are animated, no blur, no backdrop-filter, no style attribute (dynamic values arrive
+   as custom properties through lib/cssvars.js), no permanent animation at rest.
+   Motion recipes after transitions.dev (07-panel-reveal), blur dropped, 200 ms in / 150 ms out. */
+
+/* ---- z order: dimming layer 0, HUD frame 11 (lifted by html.is-editing), overlay 12, panel 13 ---------------------- */
+.is-editing .hud-frame { z-index: 11; }
+
+.edit-root { font-family: var(--font-family-body); }
+
+.edit-scrim {
+  position: fixed; inset: 0; z-index: 0; background: var(--hud-edit-scrim);
+  animation: edit-fade-in var(--hud-enter) var(--ease-smooth-out) both;
+}
+.is-leaving .edit-scrim { animation: edit-fade-out var(--hud-exit) var(--ease-smooth-in) forwards; }
+
+/* Grid dots and the safe-area frame live in a 16:9 box like the HUD frame, so they match the widgets. */
+.edit-frame {
+  position: absolute; top: 0; bottom: 0; left: 0; right: 0; margin-inline: auto;
+  width: min(100vw, var(--hud-frame-aspect)); pointer-events: none;
+}
+.edit-grid { position: absolute; inset: 0; }
+.edit-grid::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle, var(--hud-edit-dot) 1px, transparent 1.5px) var(--hud-safe) var(--hud-safe) / var(--hud-grid-snap) var(--hud-grid-snap);
+}
+.edit-safe { position: absolute; inset: var(--hud-safe); border: 1px dashed var(--hud-edit-safe); border-radius: 2px; }
+.edit-safe span {
+  position: absolute; left: 50%; top: -0.5rem; transform: translateX(-50%); padding: 0 var(--space-2); background: var(--hud-scrim);
+  font: var(--font-size-xs) / 1.4 var(--font-family-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-text-secondary);
+}
+
+/* ---- Overlay boxes: one per widget, same scaled box the HUD draws (lib/layout.mjs placement) ---------------------- */
+.edit-boxes { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+.edit-box {
+  position: fixed; left: 0; top: 0; width: var(--bw, 0px); height: var(--bh, 0px); transform: translate(var(--bx, 0px), var(--by, 0px));
+  pointer-events: auto; cursor: grab; touch-action: none; user-select: none;
+  animation: edit-fade-in var(--hud-enter) var(--ease-smooth-out) both;
+}
+.is-leaving .edit-box { animation: edit-fade-out var(--hud-exit) var(--ease-smooth-in) forwards; }
+.edit-box.is-dragging { cursor: grabbing; }
+.edit-box.is-loading { cursor: progress; pointer-events: none; }
+.edit-outline { /* dashed gold frame, drawn around the widget */
+  position: absolute; inset: -6px; border: 2px dashed var(--hud-edit-outline); border-radius: 6px; pointer-events: none;
+  transition: border-color var(--hud-exit) var(--ease-smooth);
+}
+.edit-box::after { /* glow on hover and drag: a static shadow whose opacity fades (never animate box-shadow) */
+  content: ""; position: absolute; inset: -6px; border-radius: 6px; pointer-events: none; opacity: 0; box-shadow: var(--shadow-glow);
+  transition: opacity var(--hud-exit) var(--ease-smooth);
+}
+.edit-box:hover::after, .edit-box.is-dragging::after { opacity: 1; }
+.edit-box:hover .edit-outline, .edit-box.is-dragging .edit-outline { border-color: var(--color-accent-primary-hover); }
+.edit-box.is-selected .edit-outline { border-style: solid; border-color: var(--hud-edit-outline-selected); }
+.edit-box.is-selected::after { box-shadow: var(--shadow-glow-arcane); opacity: 1; }
+
+/* Hidden widgets and widgets without data are drawn as ghosts. */
+.edit-box__body {
+  position: absolute; inset: 0; border: 1px dashed var(--color-brass); border-radius: var(--hud-radius);
+  background: rgb(var(--hud-scrim-rgb) / 0.55); pointer-events: none;
+}
+.edit-ghost-note {
+  position: absolute; left: 0; right: 0; bottom: -2.25rem; padding: 0 var(--space-2); text-align: center; pointer-events: none;
+  font-size: var(--font-size-sm); line-height: 1.6; color: var(--color-text-primary); background: var(--hud-scrim);
+  border: 1px solid var(--hud-border); border-radius: var(--hud-radius);
+}
+/* The toast column is empty in edit mode: the placeholder gives it a body so it can be grabbed. */
+.edit-toast-placeholder {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-3);
+  border: 1px dashed var(--color-brass); border-radius: var(--hud-radius); background: var(--hud-scrim); pointer-events: none;
+  color: var(--color-text-secondary); font-size: var(--font-size-sm);
+}
+
+/* Hint bar */
+.edit-hint {
+  position: fixed; left: 50%; bottom: var(--hud-safe); transform: translateX(-50%); z-index: 12; margin: 0;
+  max-width: min(46rem, calc(100vw - 2 * var(--hud-safe)));
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-5); padding: var(--space-2) var(--space-4);
+  background: var(--hud-scrim); border: 1px solid var(--hud-border); border-radius: var(--hud-radius);
+  font-size: var(--font-size-sm); color: var(--color-text-primary); pointer-events: none;
+  animation: edit-hint-in var(--hud-enter) var(--ease-smooth-out) both;
+}
+.is-leaving .edit-hint { animation: edit-hint-out var(--hud-exit) var(--ease-smooth-in) forwards; }
+.edit-hint span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.edit-hint kbd {
+  display: inline-block; min-width: 1.5rem; padding: 0 var(--space-1); text-align: center; font: var(--font-size-xs) / 1.5rem var(--font-family-mono);
+  color: var(--color-text-primary); background: var(--color-bg-base-mid); border: 1px solid var(--color-brass); border-radius: var(--radius-sm);
+}
+
+/* ---- Panel ---------------------------------------------------------------------------------------------------------- */
+.edit-panel {
+  position: fixed; z-index: 13; right: var(--hud-safe); top: 50%; width: var(--hud-panel-w); max-height: calc(100vh - 2 * var(--hud-safe));
+  display: flex; flex-direction: column; transform: translateY(-50%);
+  background: var(--hud-scrim); border: 1px solid var(--color-brass); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+  animation: edit-panel-in var(--hud-enter) var(--ease-smooth-out) both;
+}
+/* Moved by the user (drag on the header or the handle with arrows): free position, no centring transform or entry animation. */
+.edit-panel.is-moved { right: auto; top: var(--panel-y); left: var(--panel-x); transform: none; animation: none; }
+.edit-panel__head { cursor: grab; touch-action: none; user-select: none; position: relative; }
+.edit-panel__head:active { cursor: grabbing; }
+.edit-panel__move {
+  position: absolute; top: var(--space-2); right: var(--space-3); min-width: 24px; min-height: 24px; padding: 0 var(--space-1);
+  color: var(--color-text-secondary); background: transparent; border: 1px solid var(--hud-hairline); border-radius: var(--radius-sm); cursor: grab;
+}
+.edit-panel__move:hover { color: var(--color-text-primary); border-color: var(--color-brass); }
+.edit-panel__move:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.is-leaving .edit-panel { animation: edit-panel-out var(--hud-exit) var(--ease-smooth-in) forwards; pointer-events: none; }
+.edit-panel__head { padding: var(--space-4) var(--space-5) var(--space-3); border-bottom: 1px solid var(--hud-hairline); }
+.edit-panel__title {
+  margin: 0; font: var(--font-weight-semibold) var(--font-size-xl) / 1.2 var(--font-family-display);
+  letter-spacing: var(--letter-spacing-title); text-transform: uppercase; color: var(--color-text-accent);
+}
+.edit-panel__title:focus { outline: none; } /* it only takes the initial focus (tabindex -1): no ring on a heading */
+.edit-panel__title:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.edit-panel__sub { margin: var(--space-1) 0 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.edit-panel__body {
+  flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-5); display: grid; gap: var(--space-4); align-content: start;
+  scrollbar-width: thin; scrollbar-color: var(--color-brass) transparent;
+}
+.edit-panel__foot { padding: var(--space-3) var(--space-5) var(--space-4); border-top: 1px solid var(--hud-hairline); display: grid; gap: var(--space-3); }
+.edit-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.edit-group > legend {
+  padding: 0; margin: 0 0 var(--space-2); font: var(--font-weight-semibold) var(--font-size-xs) / 1.2 var(--font-family-display);
+  letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-text-accent);
+}
+.edit-field { display: grid; gap: var(--space-2); }
+.edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.edit-actions .btn { min-width: 0; padding: 0 var(--space-3); }
+.edit-actions .btn--wide { grid-column: 1 / -1; }
+
+/* Widget list rows */
+.edit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.edit-row {
+  position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: var(--target-min); padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer;
+  transition: border-color var(--hud-exit) var(--ease-smooth), background-color var(--hud-exit) var(--ease-smooth);
+}
+.edit-row:hover { background: rgba(213, 184, 123, 0.06); border-color: var(--color-brass); }
+.edit-row.is-selected { border-color: var(--hud-edit-outline-selected); background: var(--color-info-bg); }
+.edit-row__name {
+  flex: 1; min-width: 0; font: var(--font-weight-semibold) var(--font-size-md) / 1.2 var(--font-family-display);
+  letter-spacing: 0.04em; color: var(--color-text-primary);
+}
+.edit-row__name small { display: block; margin-top: 2px; font: var(--font-size-sm) / 1.3 var(--font-family-body); letter-spacing: 0; color: var(--color-text-secondary); }
+.edit-row__lock { width: 1rem; height: 1rem; flex: none; color: var(--color-text-muted); }
+
+/* Save status line: persistent live region with reserved height (no layout shift) */
+.edit-status { display: flex; align-items: center; gap: var(--space-2); min-height: 1.75rem; margin: 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.edit-status svg { width: 1rem; height: 1rem; flex: none; }
+.edit-status[data-s="dirty"] svg { color: var(--color-warning); }
+.edit-status[data-s="saving"] svg { color: var(--color-info); animation: spin 0.9s linear infinite; }
+.edit-status[data-s="saved"] svg { color: var(--color-success); }
+.edit-status[data-s="error"] { color: var(--color-text-primary); }
+.edit-status[data-s="error"] svg { color: var(--color-danger); }
+.edit-status strong { color: var(--color-text-primary); }
+.edit-status[data-s="error"] strong { color: var(--color-danger); }
+
+.edit-confirm { padding: var(--space-3); border-left: 2px solid var(--color-warning); background: var(--color-warning-bg); }
+.edit-confirm p { margin: 0 0 var(--space-3); font-size: var(--font-size-sm); }
+.edit-confirm strong { color: var(--color-warning); }
+
+/* Text for assistive technology only (the live regions) */
+.edit-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* ---- Motion (opacity and transform only; the global reduced-motion rule in index.css cuts the durations) ----------- */
+@keyframes edit-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes edit-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes edit-hint-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes edit-hint-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes edit-panel-in { from { opacity: 0; transform: translate(var(--hud-rise), -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+@keyframes edit-panel-out { from { opacity: 1; transform: translate(0, -50%); } to { opacity: 0; transform: translate(var(--hud-rise), -50%); } }
+
+@media (max-height: 800px) {
+  .edit-panel__head { padding-top: var(--space-3); }
+}

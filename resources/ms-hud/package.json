@@ -1,0 +1,38 @@
+{
+  "name": "ms-hud",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MagicSchoolRP character HUD: identity, health, world clock, money and toasts, with a per-account layout",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "build:ui": "npm --prefix ui-src run build",
+    "dev:ui": "npm --prefix ui-src run dev"
+  },
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "client/ui/**"
+    ],
+    "exports": [
+      "Hud"
+    ],
+    "resourceDependencies": [
+      "ms-sql",
+      "ms-core",
+      "ms-character"
+    ],
+    "errorBehavior": "stop"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.16",
+    "@electric-sql/pglite-socket": "0.2.19"
+  }
+}

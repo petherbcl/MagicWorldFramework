@@ -1,0 +1,176 @@
+/* ms-hud edit-mode controls (TASK-16): Button, DragHandle, Switch, Segmented, AnchorPad.
+   Reproduces docs/design/mockups/hud.css and components.css (buttons) with the six states of
+   hud-states.html / handoff section 5. Motion recipes derive from transitions.dev (see hud.css header).
+   Rules kept from the plan: only opacity and transform are animated (plus color, border-color and
+   background-color on hover and focus, handoff 7.2); glows are static; no inline styles, no injected <style>
+   (CSP 'self'). The forced classes .is-hover .is-active .is-focus exist only for the states sheet;
+   production relies on :hover :active :focus-visible :disabled and the loading prop. */
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* Hover and press never apply to a disabled or loading (aria-disabled) control. */
+
+/* --------------------------------------------------------------------------
+   BUTTONS: primary / secondary / destructive, with loading
+   -------------------------------------------------------------------------- */
+.btn {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--target-min); min-width: var(--target-min);
+  padding: 0 var(--space-6);
+  font: var(--font-weight-semibold) 0.9375rem / 1 var(--font-family-display);
+  letter-spacing: var(--letter-spacing-label); text-transform: uppercase;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  cursor: pointer; user-select: none; white-space: nowrap;
+  transition:
+    transform var(--duration-fast) var(--ease-smooth),
+    color var(--duration-fast) var(--ease-smooth),
+    background-color var(--duration-fast) var(--ease-smooth),
+    border-color var(--duration-fast) var(--ease-smooth);
+}
+.btn svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.btn:focus-visible, .btn.is-focus { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.btn:active:not(:is(:disabled, [aria-disabled="true"])), .btn.is-active { transform: scale(var(--press-scale)); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.is-loading { cursor: progress; opacity: 1; } /* loading reads as busy, not as unavailable */
+
+.btn--primary { background: var(--color-accent-primary); border-color: var(--color-accent-primary-hover); color: var(--color-text-on-accent); }
+.btn--primary:hover:not(:is(:disabled, [aria-disabled="true"])), .btn--primary.is-hover { background: var(--color-accent-primary-hover); transform: translateY(var(--hover-lift)); }
+.btn--primary:active:not(:is(:disabled, [aria-disabled="true"])), .btn--primary.is-active { background: var(--color-accent-primary-active); transform: scale(var(--press-scale)); }
+
+.btn--secondary { background: transparent; border-color: var(--color-brass); color: var(--color-accent-primary); }
+.btn--secondary:hover:not(:is(:disabled, [aria-disabled="true"])), .btn--secondary.is-hover { background: rgba(213, 184, 123, 0.08); border-color: var(--color-accent-primary); color: var(--color-accent-primary-hover); transform: translateY(var(--hover-lift)); }
+.btn--secondary:active:not(:is(:disabled, [aria-disabled="true"])), .btn--secondary.is-active { background: rgba(213, 184, 123, 0.14); transform: scale(var(--press-scale)); }
+
+.btn--danger { background: var(--color-crimson); border-color: #C0574A; color: var(--color-text-primary); }
+.btn--danger:hover:not(:is(:disabled, [aria-disabled="true"])), .btn--danger.is-hover { background: var(--color-crimson-bright); transform: translateY(var(--hover-lift)); }
+.btn--danger:active:not(:is(:disabled, [aria-disabled="true"])), .btn--danger.is-active { background: var(--color-crimson-deep); transform: scale(var(--press-scale)); }
+
+/* Loading keeps exact dimensions: idle and busy labels share one grid cell, so the width is the wider of the two. */
+.btn__stack { display: grid; }
+.btn__stack > * { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.btn__busy { visibility: hidden; }
+.btn.is-loading .btn__idle { visibility: hidden; }
+.btn.is-loading .btn__busy { visibility: visible; }
+.spinner { width: 1.125rem; height: 1.125rem; animation: spin 0.9s linear infinite; }
+
+/* --------------------------------------------------------------------------
+   DRAG HANDLE: pill with grip and widget name, 32 px high (--hud-handle)
+   -------------------------------------------------------------------------- */
+.edit-handle {
+  position: absolute; top: calc(var(--hud-handle) / -2); left: var(--space-2); z-index: 2;
+  display: none; align-items: center; gap: var(--space-2); height: var(--hud-handle); min-width: var(--hud-handle); padding: 0 var(--space-3) 0 var(--space-2);
+  background: var(--hud-scrim); border: 1px solid var(--color-brass); border-radius: var(--radius-full);
+  color: var(--color-accent-primary); font: var(--font-weight-semibold) var(--font-size-xs) / 1 var(--font-family-display); letter-spacing: 0.14em; text-transform: uppercase;
+  cursor: grab; touch-action: none; overflow: hidden;
+  transition: transform var(--hud-exit) var(--ease-smooth), color var(--hud-exit) var(--ease-smooth), border-color var(--hud-exit) var(--ease-smooth);
+}
+.is-editing .edit-handle { display: inline-flex; }
+.edit-handle--inline { position: relative; top: auto; left: auto; display: inline-flex; } /* in the normal flow (states sheet) */
+.edit-handle svg { width: 1rem; height: 1rem; flex: none; }
+.edit-handle:hover:not(:disabled), .edit-handle.is-hover { border-color: var(--color-accent-primary); color: var(--color-accent-primary-hover); }
+.edit-handle:active:not(:is(:disabled, [aria-disabled="true"])), .edit-handle.is-active, .edit-handle.is-dragging-self { transform: scale(var(--press-scale)); cursor: grabbing; border-color: var(--color-accent-primary-hover); color: var(--color-accent-primary-hover); }
+.edit-handle:focus-visible, .edit-handle.is-focus { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.edit-handle:disabled { opacity: 0.5; cursor: not-allowed; }
+.edit-handle.is-loading { cursor: progress; pointer-events: none; }
+.edit-handle.is-loading::after { /* shimmer overlay: skeleton language of the identity */
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%); pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(232, 207, 150, 0.16), transparent); animation: shimmer 1.4s var(--ease-smooth) infinite;
+}
+
+/* --------------------------------------------------------------------------
+   SWITCH (native checkbox with role="switch"), 44 x 24 track inside a 44 px target
+   -------------------------------------------------------------------------- */
+.switch { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-min); min-height: var(--target-min); cursor: pointer; }
+.switch__input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: inherit; }
+.switch__track {
+  position: relative; width: var(--hud-switch-w); height: var(--hud-switch-h); border: 1px solid var(--color-brass); border-radius: var(--radius-full); background: var(--color-bg-inset);
+  transition: background-color var(--hud-exit) var(--ease-smooth), border-color var(--hud-exit) var(--ease-smooth);
+}
+.switch__thumb {
+  position: absolute; top: 2px; left: 2px; width: calc(var(--hud-switch-h) - 6px); height: calc(var(--hud-switch-h) - 6px); display: grid; place-items: center;
+  border-radius: var(--radius-full); background: var(--color-text-secondary); color: var(--color-bg-base);
+  transition: transform var(--hud-exit) var(--ease-smooth), background-color var(--hud-exit) var(--ease-smooth);
+}
+.switch__thumb svg { width: 0.75rem; height: 0.75rem; position: absolute; opacity: 0; transition: opacity var(--hud-exit) var(--ease-smooth); }
+.switch__input:checked + .switch__track { border-color: var(--color-info); background: rgba(134, 211, 227, 0.16); }
+.switch__input:checked + .switch__track .switch__thumb { transform: translateX(calc(var(--hud-switch-w) - var(--hud-switch-h))); background: var(--color-info); }
+.switch__input:checked + .switch__track .switch__check { opacity: 1; }
+.switch:hover:not(.is-disabled) .switch__track, .switch.is-hover .switch__track { border-color: var(--color-accent-primary); }
+.switch__input:checked:hover:not(:disabled) + .switch__track, .switch.is-hover .switch__input:checked + .switch__track { border-color: var(--color-info); } /* hover never recolours the on state */
+.switch:active:not(.is-disabled) .switch__thumb, .switch.is-active .switch__thumb { transform: scale(0.92); }
+.switch__input:checked:active:not(:disabled) + .switch__track .switch__thumb, .switch.is-active .switch__input:checked + .switch__track .switch__thumb { transform: translateX(calc(var(--hud-switch-w) - var(--hud-switch-h))) scale(0.92); }
+.switch__input:focus-visible + .switch__track, .switch.is-focus .switch__track { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.switch.is-disabled .switch__track { opacity: 0.5; }
+.switch.is-disabled { cursor: not-allowed; }
+.switch.is-loading { cursor: progress; }
+.switch.is-loading .switch__input { pointer-events: none; }
+.switch.is-loading .switch__check { opacity: 0 !important; }
+.switch.is-loading .switch__spin { opacity: 1; animation: spin 0.9s linear infinite; }
+
+/* --------------------------------------------------------------------------
+   SEGMENTED (native radios in a radiogroup): options 40 px high, 60 px wide at least
+   -------------------------------------------------------------------------- */
+.seg { display: inline-grid; grid-auto-flow: column; margin: 0; padding: 0; min-width: 0; border: 1px solid var(--color-brass); border-radius: var(--radius-sm); }
+.seg__opt { position: relative; display: block; cursor: pointer; }
+.seg__opt + .seg__opt { border-left: 1px solid var(--color-brass); }
+.seg__input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: inherit; }
+.seg__face {
+  position: relative; overflow: hidden; display: grid; place-items: center; min-width: 3.75rem; height: var(--hud-seg-h); padding: 0 var(--space-3);
+  background: linear-gradient(180deg, #16242F 0%, #0F1A23 100%); color: var(--color-text-secondary);
+  font: var(--font-weight-semibold) var(--font-size-sm) / 1 var(--font-family-display); letter-spacing: 0.06em; font-variant-numeric: tabular-nums;
+  transition: color var(--hud-exit) var(--ease-smooth), background-color var(--hud-exit) var(--ease-smooth), transform var(--hud-exit) var(--ease-smooth);
+}
+.seg__face::after { /* selected underline: second cue besides colour */
+  content: ""; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 2px; background: var(--color-info); transform: scaleX(0); transition: transform var(--hud-exit) var(--ease-smooth-out);
+}
+.seg__input:checked + .seg__face { color: var(--color-text-primary); background: linear-gradient(180deg, #1D3340, #15262F); }
+.seg__input:checked + .seg__face::after { transform: scaleX(1); }
+.seg__opt:hover:not(.is-disabled):not(.is-loading) .seg__input:not(:checked) + .seg__face, .seg__opt.is-hover .seg__input:not(:checked) + .seg__face { color: var(--color-accent-primary-hover); } /* hover never recolours the chosen option */
+.seg__opt:active:not(.is-disabled):not(.is-loading) .seg__face, .seg__opt.is-active .seg__face { transform: scale(0.96); }
+.seg__input:focus-visible + .seg__face, .seg__opt.is-focus .seg__face { outline: 2px solid var(--color-focus); outline-offset: -3px; }
+.seg__opt.is-disabled .seg__face { opacity: 0.5; }
+.seg__opt.is-disabled { cursor: not-allowed; }
+.seg__opt.is-loading { cursor: progress; }
+.seg__opt.is-loading .seg__input { pointer-events: none; }
+.seg__opt.is-loading .seg__face { opacity: 0.75; }
+.seg__opt.is-loading .seg__face::before { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(232, 207, 150, 0.16), transparent); animation: shimmer 1.4s var(--ease-smooth) infinite; }
+.seg--full { display: grid; grid-auto-flow: unset; grid-template-columns: repeat(3, 1fr); }
+.seg--full.seg--2 { grid-template-columns: repeat(2, 1fr); }
+.seg--full .seg__face { min-width: 0; }
+
+/* --------------------------------------------------------------------------
+   ANCHOR PAD: six 44 x 44 buttons (keyboard and mouse alternative to dragging)
+   -------------------------------------------------------------------------- */
+.anchor-pad { display: grid; grid-template-columns: repeat(3, var(--target-min)); gap: var(--space-1); }
+.anchor-btn {
+  position: relative; overflow: hidden; width: var(--target-min); height: var(--target-min); padding: 0; display: grid; place-items: center;
+  background: linear-gradient(180deg, #16242F 0%, #0F1A23 100%); border: 1px solid var(--color-brass); border-radius: var(--radius-sm); color: var(--color-text-secondary); cursor: pointer;
+  transition: transform var(--hud-exit) var(--ease-smooth), color var(--hud-exit) var(--ease-smooth), border-color var(--hud-exit) var(--ease-smooth);
+}
+.anchor-btn svg { width: 1.125rem; height: 1.125rem; }
+.anchor-btn--tl svg { transform: rotate(-45deg); } .anchor-btn--tc svg { transform: rotate(0); } .anchor-btn--tr svg { transform: rotate(45deg); }
+.anchor-btn--bl svg { transform: rotate(-135deg); } .anchor-btn--bc svg { transform: rotate(180deg); } .anchor-btn--br svg { transform: rotate(135deg); }
+.anchor-btn:hover:not(:is(:disabled, [aria-disabled="true"])):not([aria-pressed="true"]), .anchor-btn.is-hover:not([aria-pressed="true"]) { border-color: var(--color-accent-primary); color: var(--color-accent-primary-hover); }
+.anchor-btn:hover:not(:is(:disabled, [aria-disabled="true"])), .anchor-btn.is-hover { transform: translateY(var(--hover-lift)); }
+.anchor-btn:active:not(:is(:disabled, [aria-disabled="true"])), .anchor-btn.is-active { transform: scale(var(--press-scale)); }
+.anchor-btn:focus-visible, .anchor-btn.is-focus { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.anchor-btn[aria-pressed="true"] { border-color: var(--color-info); color: var(--color-info); background: var(--color-info-bg); }
+.anchor-btn[aria-pressed="true"]::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 2px; background: var(--color-info); }
+.anchor-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.anchor-btn.is-loading { cursor: progress; pointer-events: none; opacity: 0.75; }
+.anchor-btn.is-loading::before { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(232, 207, 150, 0.16), transparent); animation: shimmer 1.4s var(--ease-smooth) infinite; }
+
+/* --------------------------------------------------------------------------
+   dev:ui states sheet (components/ui/StatesSheet.jsx). Layout only; never part of the HUD page.
+   -------------------------------------------------------------------------- */
+.ui-sheet { display: block; min-height: 100%; padding: var(--space-6); background: var(--color-bg-base); color: var(--color-text-primary); overflow: auto; }
+.ui-sheet table { border-collapse: collapse; }
+.ui-sheet th, .ui-sheet td { padding: var(--space-2) var(--space-3); text-align: center; vertical-align: middle; border-bottom: 1px solid var(--hud-hairline); }
+.ui-sheet th:first-child { text-align: left; min-width: 11rem; }
+.ui-sheet th small { display: block; font-weight: 400; color: var(--color-text-secondary); }
+.ui-sheet__spec { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: center; position: relative; min-height: 3.25rem; }
+.ui-sheet__spec .btn { min-width: 0; padding: 0 var(--space-4); }
+.ui-sheet__reason { display: block; max-width: 9rem; margin: var(--space-1) auto 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+section.ui-sheet { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: center; }

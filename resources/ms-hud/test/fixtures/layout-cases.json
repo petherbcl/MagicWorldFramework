@@ -1,0 +1,4095 @@
+{
+  "note": "Shared by test/layout.test.js (server) and the page logic tests (ui-src/src/lib/layout.mjs). Each case: input, validate (strict, save) and normalize (lenient, load) expected results. 1e999 literals parse to Infinity.",
+  "defaults": {
+    "version": 1,
+    "widgets": {
+      "identity": {
+        "anchor": "bl",
+        "dx": 0,
+        "dy": 5.25,
+        "scale": "md",
+        "visible": true
+      },
+      "health": {
+        "anchor": "bl",
+        "dx": 0,
+        "dy": 0,
+        "scale": "md",
+        "visible": true
+      },
+      "clock": {
+        "anchor": "tr",
+        "dx": 0,
+        "dy": 0,
+        "scale": "md",
+        "visible": true
+      },
+      "money": {
+        "anchor": "tr",
+        "dx": 0,
+        "dy": 4.25,
+        "scale": "md",
+        "visible": true
+      },
+      "toasts": {
+        "anchor": "tc",
+        "dx": 14,
+        "dy": 0,
+        "scale": "md",
+        "visible": true
+      }
+    },
+    "toastDuration": 1
+  },
+  "cases": [
+    {
+      "name": "defaults are valid",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 5.25,
+              "scale": "md",
+              "visible": true
+            },
+            "health": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "money": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 4.25,
+              "scale": "md",
+              "visible": true
+            },
+            "toasts": {
+              "anchor": "tc",
+              "dx": 14,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 1
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "health and toasts visible are forced to true",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": false
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": false
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 5.25,
+              "scale": "md",
+              "visible": true
+            },
+            "health": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "money": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 4.25,
+              "scale": "md",
+              "visible": true
+            },
+            "toasts": {
+              "anchor": "tc",
+              "dx": 14,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 1
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dx and dy are rounded to 2 decimals",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 1.23456,
+            "dy": 3.14159,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "bl",
+              "dx": 1.23,
+              "dy": 3.14,
+              "scale": "md",
+              "visible": true
+            },
+            "health": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "money": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 4.25,
+              "scale": "md",
+              "visible": true
+            },
+            "toasts": {
+              "anchor": "tc",
+              "dx": 14,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 1
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 1.23,
+            "dy": 3.14,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "rounding up and down to whole values",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0.999,
+            "dy": 7.004,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 5.25,
+              "scale": "md",
+              "visible": true
+            },
+            "health": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "tr",
+              "dx": 1,
+              "dy": 7,
+              "scale": "md",
+              "visible": true
+            },
+            "money": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 4.25,
+              "scale": "md",
+              "visible": true
+            },
+            "toasts": {
+              "anchor": "tc",
+              "dx": 14,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 1
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 1,
+            "dy": 7,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "scales sm and lg and long toasts",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "sm",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "lg",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "lg",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "sm",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 2
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 5.25,
+              "scale": "sm",
+              "visible": true
+            },
+            "health": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "lg",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 0,
+              "scale": "lg",
+              "visible": true
+            },
+            "money": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 4.25,
+              "scale": "sm",
+              "visible": true
+            },
+            "toasts": {
+              "anchor": "tc",
+              "dx": 14,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 2
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "sm",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "lg",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "lg",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "sm",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 2
+      }
+    },
+    {
+      "name": "negative dx on centre anchors tc and bc",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "bc",
+            "dx": -60,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": -10,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 5.25,
+              "scale": "md",
+              "visible": true
+            },
+            "health": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "money": {
+              "anchor": "bc",
+              "dx": -60,
+              "dy": 4.25,
+              "scale": "md",
+              "visible": true
+            },
+            "toasts": {
+              "anchor": "tc",
+              "dx": -10,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 1
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "bc",
+            "dx": -60,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": -10,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "boundary offsets 0 and 60",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 60,
+            "dy": 60,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 60,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "bl",
+              "dx": 60,
+              "dy": 60,
+              "scale": "md",
+              "visible": true
+            },
+            "health": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "money": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 4.25,
+              "scale": "md",
+              "visible": true
+            },
+            "toasts": {
+              "anchor": "tc",
+              "dx": 60,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 1
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 60,
+            "dy": 60,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 60,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "every anchor value is accepted",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "tl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "br",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tc",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "bc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "tl",
+              "dx": 0,
+              "dy": 5.25,
+              "scale": "md",
+              "visible": true
+            },
+            "health": {
+              "anchor": "br",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "money": {
+              "anchor": "tc",
+              "dx": 0,
+              "dy": 4.25,
+              "scale": "md",
+              "visible": true
+            },
+            "toasts": {
+              "anchor": "bc",
+              "dx": 14,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 1
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "tl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "br",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tc",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "bc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "identity, clock and money can be hidden",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": false
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": false
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": false
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": true,
+        "layout": {
+          "version": 1,
+          "widgets": {
+            "identity": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 5.25,
+              "scale": "md",
+              "visible": false
+            },
+            "health": {
+              "anchor": "bl",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            },
+            "clock": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 0,
+              "scale": "md",
+              "visible": false
+            },
+            "money": {
+              "anchor": "tr",
+              "dx": 0,
+              "dy": 4.25,
+              "scale": "md",
+              "visible": false
+            },
+            "toasts": {
+              "anchor": "tc",
+              "dx": 14,
+              "dy": 0,
+              "scale": "md",
+              "visible": true
+            }
+          },
+          "toastDuration": 1
+        }
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": false
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": false
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": false
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "missing widget",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "extra top-level key",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "lg",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1,
+        "extra": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "lg",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "extra widget key",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "lg",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true,
+            "color": "red"
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "lg",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "unknown widget id",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "ammo": {
+            "anchor": "tl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "string payload",
+      "input": "{\"version\":1}",
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "array payload",
+      "input": [],
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "null payload",
+      "input": null,
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "number payload",
+      "input": 5,
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "widgets is an array",
+      "input": {
+        "version": 1,
+        "widgets": [],
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "widgets is null",
+      "input": {
+        "version": 1,
+        "widgets": null,
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "a widget is an array",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": [],
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "__proto__ key at the top level",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 2,
+        "__proto__": {
+          "polluted": true
+        }
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 2
+      }
+    },
+    {
+      "name": "constructor key in a widget",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 1,
+            "scale": "md",
+            "visible": true,
+            "constructor": {
+              "prototype": {
+                "polluted": true
+              }
+            }
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 1,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "prototype key in widgets",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "prototype": {
+            "polluted": true
+          }
+        },
+        "toastDuration": 2
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 2
+      }
+    },
+    {
+      "name": "anchor not in the list",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tx",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "anchor with wrong case",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "TR",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "scale not in the list",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "xl",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "numeric scale",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": 1,
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "toastDuration 3",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 3
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "toastDuration as string",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": "2"
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dx above 60",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 60.01,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dy below 0",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": -1,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dy above 60",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 61,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "negative dx on a non-centre anchor",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": -0.5,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dx below -60 on a centre anchor",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": -60.5,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dx is Infinity",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 1e999,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dy is -Infinity",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": -1e999,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "huge number",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 1e+308,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dx as string",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": "5",
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "dx null",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": null,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "visible as string",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": "true"
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "version 2",
+      "input": {
+        "version": 2,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "version missing",
+      "input": {
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "toastDuration missing",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        }
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "md",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 14,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 1
+      }
+    },
+    {
+      "name": "one bad widget keeps the good ones in normalize",
+      "input": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "lg",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "zz",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 20,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 2
+      },
+      "validate": {
+        "ok": false,
+        "code": "INVALID_LAYOUT"
+      },
+      "normalize": {
+        "version": 1,
+        "widgets": {
+          "identity": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 5.25,
+            "scale": "lg",
+            "visible": true
+          },
+          "health": {
+            "anchor": "bl",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "clock": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          },
+          "money": {
+            "anchor": "tr",
+            "dx": 0,
+            "dy": 4.25,
+            "scale": "md",
+            "visible": true
+          },
+          "toasts": {
+            "anchor": "tc",
+            "dx": 20,
+            "dy": 0,
+            "scale": "md",
+            "visible": true
+          }
+        },
+        "toastDuration": 2
+      }
+    }
+  ]
+}

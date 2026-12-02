@@ -1,0 +1,223 @@
+/* ms-hud widgets (TASK-13): frame, widget shell, identity, health, clock, money, hidden hint.
+   Reproduces docs/design/mockups/hud.css (sections 1 to 4 and 7) for the React components. Selectors use
+   data-hud-widget (the mockup used data-widget). The edit layer (TASK-15) and the toasts (TASK-14) bring their own CSS.
+
+   Motion attribution: the minute/money digit (36-number-subtle-change) and the entry stagger (18-texts-reveal)
+   are adapted from transitions.dev recipes (the blur lane is dropped for software CEF and durations are capped at
+   200ms). Keep this credit in any code derived from them.
+
+   Motion budget: ONLY opacity and transform animate (colour properties transition like the rest of the identity).
+   No blur, no backdrop-filter, no animated box-shadow/width/height. No permanent animation: the critical pulse runs
+   3 times and stops. No inline styles and no injected <style> (CSP 'self'); dynamic values (--hp, --hp-trail, --dx,
+   --dy) are written through lib/cssvars.js. */
+
+/* Text for screen readers only (live regions, state words). */
+.hud-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   FRAME + WIDGET PLACEMENT
+   The frame is a 16:9 box centred on the screen (ultrawide keeps the HUD near the action). Widgets anchor to a
+   corner / edge centre of the frame plus an inward offset (--dx, --dy). Scale uses transform from the anchor.
+   -------------------------------------------------------------------------- */
+.hud-frame {
+  position: fixed; top: 0; bottom: 0; left: 0; right: 0; margin-inline: auto;
+  width: min(100vw, var(--hud-frame-aspect));
+  pointer-events: none; z-index: 1; /* the HUD never captures the mouse */
+}
+.hud-root { position: absolute; inset: 0; z-index: 1; opacity: 1; transition: opacity var(--hud-exit) var(--ease-smooth-in), visibility 0s linear 0s; }
+.hud-frame[data-hud="hidden"] .hud-root, .hud-frame[data-hud="closed"] .hud-root { opacity: 0; visibility: hidden; transition: opacity var(--hud-exit) var(--ease-smooth-in), visibility 0s linear var(--hud-exit); }
+.hud-frame[data-hud="pre"] .hud-root { opacity: 0; visibility: hidden; transition: none; }
+
+.hud-widget {
+  position: absolute; width: var(--w, auto);
+  --dx: 0rem; --dy: 0rem; --w-scale: 1; --tx: 0%; --dir: -1;
+  transform: translateX(var(--tx)) scale(var(--w-scale));
+  transform-origin: var(--ox, left) var(--oy, bottom);
+  pointer-events: none;
+}
+.hud-widget[data-visible="false"] { display: none; }
+.hud-widget[data-anchor="tl"] { top: calc(var(--hud-safe) + var(--dy)); left: calc(var(--hud-safe) + var(--dx)); --ox: left; --oy: top; --dir: -1; }
+.hud-widget[data-anchor="tr"] { top: calc(var(--hud-safe) + var(--dy)); right: calc(var(--hud-safe) + var(--dx)); --ox: right; --oy: top; --dir: -1; }
+.hud-widget[data-anchor="bl"] { bottom: calc(var(--hud-safe) + var(--dy)); left: calc(var(--hud-safe) + var(--dx)); --ox: left; --oy: bottom; --dir: 1; }
+.hud-widget[data-anchor="br"] { bottom: calc(var(--hud-safe) + var(--dy)); right: calc(var(--hud-safe) + var(--dx)); --ox: right; --oy: bottom; --dir: 1; }
+.hud-widget[data-anchor="tc"] { top: calc(var(--hud-safe) + var(--dy)); left: 50%; margin-left: var(--dx); --tx: -50%; --ox: center; --oy: top; --dir: -1; }
+.hud-widget[data-anchor="bc"] { bottom: calc(var(--hud-safe) + var(--dy)); left: 50%; margin-left: var(--dx); --tx: -50%; --ox: center; --oy: bottom; --dir: 1; }
+.hud-widget[data-scale="sm"] { --w-scale: var(--hud-scale-sm); }
+.hud-widget[data-scale="md"] { --w-scale: var(--hud-scale-md); }
+.hud-widget[data-scale="lg"] { --w-scale: var(--hud-scale-lg); }
+[data-hud-widget="identity"] { --w: var(--hud-w-identity); --i: 0; }
+[data-hud-widget="health"] { --w: var(--hud-w-health); --i: 1; }
+[data-hud-widget="clock"] { --w: max-content; min-width: var(--hud-w-clock); --i: 2; } /* pill: grows with the digits, never below the token */
+[data-hud-widget="money"] { --w: max-content; min-width: var(--hud-w-money); max-width: 22rem; --i: 3; }
+[data-hud-widget="toasts"] { --w: var(--hud-w-toast); --i: 4; }
+
+/* Entry: fade + 8px rise per widget, staggered by 40ms (transitions-dev 18-texts-reveal, blur dropped). `--i` is the
+   static order above, so the stagger needs no script. */
+.hud-frame.is-entering .hud-card, .hud-frame.is-entering .hud-toasts { animation: hud-in var(--hud-enter) var(--ease-smooth-out) backwards; animation-delay: calc(var(--i, 0) * var(--hud-stagger)); }
+@keyframes hud-in { from { opacity: 0; transform: translateY(calc(var(--hud-rise) * var(--dir, -1))); } } /* top widgets drop in, bottom widgets rise */
+
+/* --------------------------------------------------------------------------
+   CARD (own scrim, hairline filigree)
+   -------------------------------------------------------------------------- */
+.hud-card {
+  position: relative; padding: var(--hud-pad);
+  background: var(--hud-surface); border: 1px solid var(--hud-border); border-radius: var(--hud-radius);
+  box-shadow: var(--shadow-md); color: var(--color-text-primary);
+}
+.hud-card::before { content: ""; position: absolute; inset: 3px; border: 1px solid var(--hud-hairline); border-radius: 2px; pointer-events: none; }
+.hud-icon { width: var(--hud-icon); height: var(--hud-icon); flex: none; }
+
+/* --------------------------------------------------------------------------
+   1. IDENTITY CARD
+   -------------------------------------------------------------------------- */
+.hud-identity {
+  --house: var(--hud-house-unaffiliated);
+  display: grid; grid-template-columns: var(--hud-crest) minmax(0, 1fr); align-items: center; gap: var(--space-3);
+  padding-left: calc(var(--space-4) + 3px);
+}
+.hud-identity[data-house="Gryffindor"] { --house: var(--hud-house-gryffindor); }
+.hud-identity[data-house="Hufflepuff"] { --house: var(--hud-house-hufflepuff); }
+.hud-identity[data-house="Ravenclaw"] { --house: var(--hud-house-ravenclaw); }
+.hud-identity[data-house="Slytherin"] { --house: var(--hud-house-slytherin); }
+.hud-identity::after { /* house accent bar; decorative, the house name is text */
+  content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 0 2px 2px 0; background: var(--house);
+}
+.hud-identity__crest { width: var(--hud-crest); height: auto; }
+.hud-identity__body { min-width: 0; }
+.hud-identity__name {
+  margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: var(--font-weight-semibold) var(--font-size-lg) / 1.2 var(--font-family-display); letter-spacing: 0.04em; color: var(--color-text-primary);
+}
+.hud-identity__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; font-size: var(--font-size-sm); line-height: 1.3; color: var(--color-text-secondary); }
+.hud-role {
+  padding: 0 var(--space-2); font: var(--font-weight-semibold) var(--font-size-xs) / 1.5 var(--font-family-display);
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-accent-primary); border: 1px solid var(--color-brass); border-radius: var(--radius-sm);
+}
+
+/* --------------------------------------------------------------------------
+   2. HEALTH
+   data-state: pending | ok | low (<=25%) | critical (<=10%) | down (isNearDeathKneeling) | dead
+   Non-colour carriers: heart icon shape, state label, fill hatch, threshold ticks.
+   -------------------------------------------------------------------------- */
+.hud-health {
+  --fill: var(--hud-health-ok); --hatch: none; --hp: 1; --hp-trail: 1;
+  display: grid; gap: var(--space-2);
+  transition: border-color var(--hud-exit) var(--ease-smooth);
+}
+.hud-health[data-state="low"] { --fill: var(--hud-health-low); --hatch: var(--hud-health-hatch-low); }
+.hud-health[data-state="critical"] { --fill: var(--hud-health-critical); --hatch: var(--hud-health-hatch-critical); border-color: var(--hud-health-critical); }
+.hud-health[data-state="down"] { --fill: var(--hud-health-down); --hatch: var(--hud-health-hatch-down); border-color: var(--hud-health-down); border-style: dashed; }
+.hud-health[data-state="dead"] { --fill: var(--hud-health-dead); border-color: var(--hud-health-dead); }
+/* pending: no valid reading yet (the client sends nothing until getHealth is non-null). Static, no animation:
+   outline heart, empty dotted track, value "— / —" in fog. Never shows a fake 100 %. */
+.hud-health[data-state="pending"] { --fill: var(--hud-health-dead); }
+.hud-health[data-state="pending"] .hud-health__bar { border-style: dotted; }
+.hud-health[data-state="pending"] .hud-health__fill, .hud-health[data-state="pending"] .hud-health__trail, .hud-health[data-state="pending"] .hud-health__tick { display: none; }
+.hud-health[data-state="pending"] .hud-health__value { color: var(--color-text-muted); }
+.hud-health__row { display: flex; align-items: center; gap: var(--space-2); min-height: 1.5rem; }
+.hud-health__icon { color: var(--fill); }
+.hud-health[data-state="critical"] .hud-health__icon { animation: hud-pulse 1.2s var(--ease-smooth) var(--hud-pulse-count); }
+@keyframes hud-pulse { 50% { opacity: 0.45; transform: scale(1.18); } }
+.hud-health__label { font: var(--font-weight-semibold) var(--font-size-xs) / 1 var(--font-family-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-text-secondary); }
+.hud-health__tag { /* state in words, never colour alone; only rendered when there is a label */
+  min-height: 1.25rem; padding: 0 var(--space-2); display: inline-flex; align-items: center;
+  font: var(--font-weight-semibold) var(--font-size-xs) / 1.5 var(--font-family-display); letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--color-text-primary); border: 1px solid var(--fill); border-radius: var(--radius-sm);
+}
+.hud-health__value { margin-left: auto; font: var(--font-weight-semibold) var(--font-size-md) / 1 var(--font-family-display); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.hud-health__value span { color: var(--color-text-muted); }
+.hud-health__value .hud-sr { color: inherit; }
+.hud-health[data-state="dead"] .hud-health__value { color: var(--color-text-muted); }
+.hud-health__bar { /* role="meter" */
+  position: relative; height: var(--hud-health-h); overflow: hidden;
+  background: var(--hud-health-track); border: 1px solid var(--color-brass); border-radius: var(--radius-sm);
+}
+.hud-health[data-state="down"] .hud-health__bar { border-style: dashed; border-color: var(--hud-health-down); }
+.hud-health[data-state="dead"] .hud-health__bar { border-style: dotted; }
+.hud-health__trail, .hud-health__fill { position: absolute; inset: 0; transform-origin: left center; }
+.hud-health__fill { /* translate, not scale: the hatch and end never distort */
+  background: var(--hatch), var(--fill);
+  transform: translateX(calc((var(--hp) - 1) * 100%));
+  transition: transform var(--hud-exit) var(--ease-smooth);
+}
+.hud-health__trail {
+  background: var(--hud-health-trail);
+  transform: translateX(calc((var(--hp-trail) - 1) * 100%));
+  transition: none;
+}
+.hud-health.is-falling .hud-health__trail { transition: transform var(--hud-trail-duration) var(--ease-smooth) var(--hud-trail-delay); }
+.hud-health__tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--hud-health-tick); pointer-events: none; }
+.hud-health__tick--low { left: 25%; }
+.hud-health__tick--crit { left: 10%; }
+
+/* --------------------------------------------------------------------------
+   3. CLOCK (v1: compact pill, in-game time HH:MM only; no date, no season)
+   -------------------------------------------------------------------------- */
+.hud-clock { display: grid; place-items: center; padding: var(--space-2) var(--space-5); border-radius: var(--radius-full); }
+.hud-clock::before { border-radius: var(--radius-full); } /* hairline follows the pill */
+.hud-clock__time { margin: 0; font: var(--font-weight-semibold) var(--font-size-3xl) / 1 var(--font-family-display); letter-spacing: 0.06em; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+
+/* Minute / money change: only the changed digit cross-fades (transitions-dev 36-number-subtle-change, blur dropped, 150ms). */
+.t-subtle-number { display: inline-flex; align-items: baseline; font-variant-numeric: tabular-nums; --subtle-dir: 1; }
+.t-subtle-number[data-dir="down"] { --subtle-dir: -1; }
+.t-subtle-slot { position: relative; display: inline-block; }
+.t-subtle-new { display: inline-block; }
+.t-subtle-old { position: absolute; inset: 0; text-align: center; pointer-events: none; }
+.t-subtle-number.is-animating .t-subtle-new { animation: t-subtle-in var(--hud-exit) var(--ease-smooth-out) both; }
+.t-subtle-number.is-animating .t-subtle-old { animation: t-subtle-out var(--hud-exit) var(--ease-smooth-out) both; }
+@keyframes t-subtle-in { from { transform: translateY(calc(0.14em * var(--subtle-dir, 1))); opacity: 0; } }
+@keyframes t-subtle-out { to { transform: translateY(calc(0.14em * var(--subtle-dir, 1) * -1)); opacity: 0; } }
+
+/* --------------------------------------------------------------------------
+   4. MONEY
+   -------------------------------------------------------------------------- */
+.hud-money { display: flex; align-items: center; gap: var(--space-3); }
+.hud-money__coin { width: 1.5rem; height: 1.5rem; flex: none; color: var(--color-accent-primary); }
+.hud-money__label { font: var(--font-weight-semibold) var(--font-size-xs) / 1 var(--font-family-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-text-muted); }
+.hud-money__value { margin-left: auto; font: var(--font-weight-semibold) var(--font-size-xl) / 1 var(--font-family-display); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-text-primary); }
+.hud-money__delta { /* separate pill under (or above, on bottom anchors) the card: nothing reserves space, nothing shifts */
+  position: absolute; right: 0; top: calc(100% + 4px); display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 0.125rem var(--space-2); background: var(--hud-scrim); border: 1px solid var(--hud-border); border-radius: var(--hud-radius);
+  font: var(--font-weight-bold) var(--font-size-sm) / 1.4 var(--font-family-body); font-variant-numeric: tabular-nums;
+  opacity: 0; transform: translateY(-4px); pointer-events: none;
+  transition: opacity var(--hud-exit) var(--ease-smooth-in), transform var(--hud-exit) var(--ease-smooth-in);
+}
+.hud-widget[data-anchor^="b"] .hud-money__delta { top: auto; bottom: calc(100% + 4px); transform: translateY(4px); }
+.hud-money__delta[data-on="true"] { opacity: 1; transform: none; transition-duration: var(--hud-enter); transition-timing-function: var(--ease-smooth-out); }
+.hud-money__delta svg { width: 0.875rem; height: 0.875rem; }
+.hud-money__delta[data-dir="gain"] { color: var(--hud-gain); border-color: var(--hud-gain); }
+.hud-money__delta[data-dir="loss"] { color: var(--hud-loss); border-color: var(--hud-loss); }
+
+/* --------------------------------------------------------------------------
+   7. HIDDEN-HUD HINT (ephemeral). While the HUD is hidden NOTHING else is shown (no toasts, no health, no money):
+   this pill appears once, at the moment of hiding, for --hud-hidden-hint-ms (3 s), then is gone. Visual only: it is
+   aria-hidden and never announced (the screen-reader phrase is the separate persistent region "HUD oculto." /
+   "HUD visível."). Text: "HUD oculto. Prime {tecla} para o mostrar." Sits OUTSIDE .hud-root, so it stays visible.
+   -------------------------------------------------------------------------- */
+.hud-hidden-chip {
+  position: absolute; top: var(--hud-safe); left: 50%; transform: translateX(-50%); padding: var(--space-2) var(--space-4);
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  background: var(--hud-scrim); border: 1px solid var(--hud-border); border-radius: var(--hud-radius);
+  font-size: var(--font-size-sm); color: var(--color-text-secondary); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--hud-exit) var(--ease-smooth-in), visibility 0s linear var(--hud-exit);
+  /* The key label is 1-16 characters. The pill sizes to its text, never wider than the safe frame, and a very long
+     unbroken label wraps instead of overflowing. */
+  width: max-content; max-width: calc(100% - 2 * var(--hud-safe)); text-align: center; overflow-wrap: anywhere;
+}
+.hud-hidden-chip svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--color-accent-primary); }
+.hud-hidden-chip.is-on { opacity: 1; visibility: visible; transition: opacity var(--hud-enter) var(--ease-smooth-out); }
+
+/* --------------------------------------------------------------------------
+   Reduced motion: no critical pulse, no trail, no digit transition (the icon, the word and the pattern still say the
+   state). The global rule of index.css already shortens every duration; these make the removal explicit.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .hud-health[data-state="critical"] .hud-health__icon { animation: none; }
+  .hud-health__trail, .hud-health.is-falling .hud-health__trail { display: none; }
+  .hud-health__fill { transition: none; }
+  .t-subtle-number .t-subtle-new { animation: none !important; }
+  .t-subtle-number .t-subtle-old { display: none; }
+}

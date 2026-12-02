@@ -1,0 +1,54 @@
+/* Toast stack (TASK-14), ported from docs/design/mockups/hud.css section 5. Only opacity and transform animate, no blur.
+   Dynamic values (--dx, --dy, --w-scale, --ms) are written through the CSSOM by the components, never a style attribute. */
+
+/* Placement: same rule as the mockup's .hud-widget, inside the centred 16:9 frame (position: absolute in .hud-frame). */
+.ms-toasts {
+  position: absolute; width: var(--hud-w-toast);
+  --dx: 0rem; --dy: 0rem; --w-scale: 1; --tx: 0%; --dir: -1;
+  transform: translateX(var(--tx)) scale(var(--w-scale));
+  transform-origin: var(--ox, left) var(--oy, top);
+  pointer-events: none;
+  display: grid; gap: var(--hud-toast-gap); align-content: start;
+}
+.ms-toasts[data-anchor="tl"] { top: calc(var(--hud-safe) + var(--dy)); left: calc(var(--hud-safe) + var(--dx)); --ox: left; --oy: top; --dir: -1; }
+.ms-toasts[data-anchor="tr"] { top: calc(var(--hud-safe) + var(--dy)); right: calc(var(--hud-safe) + var(--dx)); --ox: right; --oy: top; --dir: -1; }
+.ms-toasts[data-anchor="bl"] { bottom: calc(var(--hud-safe) + var(--dy)); left: calc(var(--hud-safe) + var(--dx)); --ox: left; --oy: bottom; --dir: 1; }
+.ms-toasts[data-anchor="br"] { bottom: calc(var(--hud-safe) + var(--dy)); right: calc(var(--hud-safe) + var(--dx)); --ox: right; --oy: bottom; --dir: 1; }
+.ms-toasts[data-anchor="tc"] { top: calc(var(--hud-safe) + var(--dy)); left: 50%; margin-left: var(--dx); --tx: -50%; --ox: center; --oy: top; --dir: -1; }
+.ms-toasts[data-anchor="bc"] { bottom: calc(var(--hud-safe) + var(--dy)); left: 50%; margin-left: var(--dx); --tx: -50%; --ox: center; --oy: bottom; --dir: 1; }
+
+.ms-toasts__list { display: grid; gap: var(--hud-toast-gap); align-content: start; }
+
+.ms-toast {
+  --tc: var(--hud-toast-info); --ms: 5000ms;
+  position: relative; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--hud-toast-bar-h)) var(--space-3);
+  background: var(--hud-surface); border: 1px solid var(--hud-border); border-left: 3px solid var(--tc); border-radius: var(--hud-radius);
+  box-shadow: var(--shadow-md); color: var(--color-text-primary);
+  animation: ms-toast-in var(--hud-enter) var(--ease-smooth-out) backwards;
+}
+.ms-toast[data-type="success"] { --tc: var(--hud-toast-success); }
+.ms-toast[data-type="warning"] { --tc: var(--hud-toast-warning); }
+.ms-toast[data-type="error"] { --tc: var(--hud-toast-error); border-color: var(--hud-toast-error); border-left-width: 3px; }
+.ms-toast__icon { width: 1.25rem; height: 1.25rem; margin-top: 0.1rem; color: var(--tc); }
+.ms-toast__title { margin: 0; font: var(--font-weight-semibold) var(--font-size-md) / 1.25 var(--font-family-display); letter-spacing: 0.04em; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.ms-toast__text { margin: 0; font-size: 0.9375rem; line-height: 1.4; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.ms-toast__title + .ms-toast__text { margin-top: var(--space-1); color: var(--color-text-secondary); }
+.ms-toast__bar { position: absolute; left: 0; right: 0; bottom: 0; height: var(--hud-toast-bar-h); background: var(--tc); transform-origin: left center; animation: ms-toast-bar var(--ms) linear forwards; }
+/* Two-phase exit: the toast keeps its slot while this plays (150 ms), then the queue frees it. */
+.ms-toast[data-leaving="true"] { animation: ms-toast-out var(--hud-exit) var(--ease-smooth-in) forwards; }
+@keyframes ms-toast-in { from { opacity: 0; transform: translateY(calc(var(--hud-rise) * var(--dir, -1))); } }
+@keyframes ms-toast-out { to { opacity: 0; transform: translateX(var(--hud-rise)); } }
+@keyframes ms-toast-bar { to { transform: scaleX(0); } }
+/* Reduced motion: no time bar (index.css already shortens the enter and exit; the FLIP is skipped in JS). */
+@media (prefers-reduced-motion: reduce) { .ms-toast__bar { display: none; } }
+
+/* "+N em espera": toasts waiting beyond the 4 visible. */
+.ms-toasts__queue { justify-self: end; padding: 0 var(--space-2); font-size: var(--font-size-sm); line-height: 1.5; color: var(--color-text-secondary); background: var(--hud-scrim); border: 1px solid var(--hud-border); border-radius: var(--hud-radius); }
+
+/* The two persistent live regions: spoken only, never visible, never captured by the mouse. */
+.ms-toasts-live {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; pointer-events: none;
+}
+.ms-toasts-live p { margin: 0; }
