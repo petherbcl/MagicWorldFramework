@@ -123,6 +123,12 @@ const MENU_PREVIEW_OPTIONS = () => ({
   world: { margin: 4 },
 });
 
+// Fixed camera while the menu is open: the preview figure is drawn for the game camera, so a top-down or tilted player camera
+// would tilt the figure too. The camera sits level behind the player, keeping the current yaw, and is given back on close.
+const MENU_CAMERA_BACK_CM = 320;
+const MENU_CAMERA_UP_CM = 110;
+const MENU_CAMERA_RESTORE_S = 0.15;
+
 const menuLogged = new Set();
 function menuLog(line) { if (typeof console !== "undefined" && console.log) console.log("[ms-core] menu: " + line); }
 // A native call never throws out of this script; a failure is logged once per label.
@@ -390,11 +396,34 @@ function menuActionStart(cur, id) {
   closeMenu("ACTION", { graceful: true, notify: true });
 }
 const menuActionHook = menuActionStart;
+// Takes the view only when no other system owns it (Camera.active), and only gives back what it took.
+function menuTakeCamera(cur) {
+  cur.camera = false;
+  menuAttempt("menu camera", () => {
+    if (Camera.active) return;
+    const view = Camera.capture(), at = LocalPlayer.getPosition();
+    if (!view || !at || !view.rotation || !Number.isFinite(view.rotation.yaw)) return;
+    const yaw = view.rotation.yaw, rad = yaw * Math.PI / 180;
+    cur.camera = true;   // set first: a throw inside activate must still be undone by menuRestoreCamera
+    Camera.clearLookAt();
+    Camera.activate({ ...view, position: { x: at.x - Math.cos(rad) * MENU_CAMERA_BACK_CM, y: at.y - Math.sin(rad) * MENU_CAMERA_BACK_CM, z: at.z + MENU_CAMERA_UP_CM }, rotation: { pitch: 0, yaw, roll: 0 } }, { duration: 0 });
+  });
+}
+function menuRestoreCamera(cur) {
+  if (!cur.camera) return;
+  cur.camera = false;
+  menuAttempt("menu camera restore", () => {
+    if (!Camera.active) return;
+    Camera.stop();
+    Camera.clearLookAt();
+    Camera.restore({ duration: MENU_CAMERA_RESTORE_S });
+  });
+}
 function menuOpen(sessionId) {
   const view = menuAttempt("Web.createView", () => Web.createView(MENU_URL, { focus: true, zIndex: MENU_Z_INDEX }));
   if (typeof view !== "number") return;   // no view, nothing to ask the server
   const cur = menu = {
-    sessionId, phase: "opening", view, pageReady: false, load: "loading", server: null, localOpened: false, preview: 0, previewNote: null,
+    sessionId, phase: "opening", view, pageReady: false, load: "loading", server: null, localOpened: false, preview: 0, previewNote: null, camera: false,
     sentState: null, known: { hp: null, max: null, downed: false, dead: false }, reason: "USER", action: null, notify: false, finished: false,
     labels: { map: menuLabelOf("m"), settings: menuLabelOf("escape"), pause: menuLabelOf("escape") },
     timers: { page: null, state: null, max: null, health: null, fade: null },
@@ -417,6 +446,7 @@ function menuOpen(sessionId) {
     menuRequest(cur);
     menuPushState(cur, true);
   });
+  menuTakeCamera(cur);
   // Hidden preview (anchor rect not visible until the first valid ms-menu:hole). create 0 means refused.
   const id = menuAttempt("AvatarPreview.create", () => AvatarPreview.create({ anchor: { view, rect: { x: 0, y: 0, w: 0, h: 0, visible: false } }, ...MENU_PREVIEW_OPTIONS() }));
   if (typeof id === "number" && id > 0) { cur.preview = id; cur.previewNote = { status: "ok" }; }
@@ -464,6 +494,7 @@ function menuFinish(cur) {
   const preview = cur.preview, view = cur.view;
   cur.preview = 0; cur.view = null; cur.pageReady = false;
   if (preview > 0) menuAttempt("AvatarPreview.destroy", () => AvatarPreview.destroy(preview));
+  menuRestoreCamera(cur);
   if (view !== null) {
     try { Web.destroyView(view); }
     catch (error) {
