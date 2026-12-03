@@ -1,9 +1,10 @@
 "use strict";
 const crypto = require("node:crypto");
+const { createMenu } = require("./menu");
 const { check, clone, metadata, observed, CoreError, publicId, isDatabaseUnavailable } = require("./validation");
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 
-function createCore({ repository, config, game, emit = () => {}, logger = console, clock = Date.now, databaseReady = () => true }) {
+function createCore({ repository, config, game, emit = () => {}, logger = console, clock = Date.now, databaseReady = () => true, menu: menuOptions = {} }) {
   const sessions = new Map(), accounts = new Map(), closingTasks = new Set();
   let closing = false, worldSequence = 0, checking = false, outageSince = null;
   const graceMs = config.outageGraceMs ?? 5 * 60 * 1000;
@@ -16,6 +17,10 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     try { Promise.resolve(emit(name, clone(value))).catch(() => logger.error("[ms-core] event handler failed: " + name)); }
     catch { logger.error("[ms-core] event handler failed: " + name); }
   };
+  // Custom ESC menu (plan TASK-04): pure state machine composed here; with the flag off it is inert.
+  const menu = createMenu({ enabled: config.customMenu === true, settings: config.menu, disabledGameMenus: config.disabledGameMenus || [],
+    sessions, current, send: (s, name, payload) => game.send(s.player, name, payload), emit: event,
+    providers: menuOptions.providers || {}, logger, clock });
   const snapshot = s => ({ sessionId: s.sessionId, playerId: s.playerId, userId: s.userId,
     status: s.status, authenticated: s.authenticated,
     allowlist: s.user?.allowlist || null, roles: rolesOf(s), metadata: s.user?.metadata || {},
@@ -33,7 +38,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     game.send(s.player, "ms-core:session", { sessionId: s.sessionId, status: s.status, serverKey: config.serverKey,
       userId: s.userId, allowlist: s.user?.allowlist || null, formUrl: formUrl(s.userId),
       lockedMenuPages: config.lockedMenuPages || [], disabledGameMenus: config.disabledGameMenus || [],
-      population: config.population || null });
+      population: config.population || null, customMenu: config.customMenu === true });
     if (s.status === "awaitingCredentialStorage" && s.newCredential) {
       game.send(s.player, "ms-core:credential", { sessionId: s.sessionId, serverKey: config.serverKey, credential: s.newCredential });
     }
@@ -54,6 +59,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
   function detach(s, reason, kickMessage) {
     if (sessions.get(s.playerId) !== s) return Promise.resolve();
     s.status = "closed"; s.newCredential = null;
+    menu.end(s, "SESSION_ENDED");
     if (s.game) { event("ms:playerLeftGame", { ...gameInfo(s), reason }); s.game = null; }
     sessions.delete(s.playerId);
     if (accounts.get(s.userId) === s) accounts.delete(s.userId);
@@ -266,7 +272,8 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     try { if (e.noCollision.size) applyNoCollision(s, false); } catch { /* player already gone */ }
   }
   const api = Object.freeze({
-    version: "0.8.1",
+    version: "0.9.0",
+    Menu: menu.api,
     Users: Object.freeze({
       get: id => sessions.has(id) ? clone(snapshot(sessions.get(id))) : null,
       getOnlineById: id => accounts.has(String(id)) ? clone(snapshot(accounts.get(String(id)))) : null,
@@ -292,7 +299,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
         const roles = await repository.characterRoles(input.characterId); // the character's roles, fresh from the database
         ensure(s); check(s.status === "ready" && !s.game, "INVALID_SESSION_STATE");
         s.game = { characterId: input.characterId, roles, enteredAt: new Date(clock()).toISOString() };
-        const info = gameInfo(s); event("ms:playerEnteredGame", info); return clone(info);
+        const info = gameInfo(s); event("ms:playerEnteredGame", info); menu.availability(s); return clone(info);
       },
       get: id => sessions.get(id)?.game ? clone(gameInfo(sessions.get(id))) : null,
       getByUserId: id => accounts.get(String(id))?.game ? clone(gameInfo(accounts.get(String(id)))) : null,
@@ -319,9 +326,14 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
   });
   return { api, admit, attach, register, credentialStored, loaded, tick,
     guard(id) { const s = sessions.get(id); return () => Boolean(s && current(s)); },
-    sync(id) { send(session(id)); },
+    sync(id) { const s = session(id); send(s); menu.availability(s); },
+    // Custom menu glue for main.js (plan TASK-05): raw requests from the client, already shape-checked there.
+    menuRequest: (playerId, sessionId) => menu.request(playerId, sessionId),
+    menuAction: (playerId, input) => menu.action(playerId, input),
+    menuClosed: (playerId, input) => menu.closed(playerId, input),
+    menuTick: () => menu.tick(),
     disconnect(id) { const s = sessions.get(id); return s ? detach(s, "disconnect") : Promise.resolve(); },
-    async stop() { if (closing) return; closing = true; await Promise.all([...sessions.values()].map(s => detach(s, "resourceStop", "A framework reiniciou. Volta a ligar."))); await Promise.all([...closingTasks]); },
+    async stop() { if (closing) return; menu.stop(); closing = true; await Promise.all([...sessions.values()].map(s => detach(s, "resourceStop", "A framework reiniciou. Volta a ligar."))); await Promise.all([...closingTasks]); },
   };
 }
 module.exports = { createCore };

@@ -1,4 +1,4 @@
-/** ms-hud 0.1.0 server-only API: `Exports.get("ms-hud", "Hud")` (frozen view, resolve it lazily on every use). */
+/** ms-hud 0.2.0 server-only API: `Exports.get("ms-hud", "Hud")` (frozen view, resolve it lazily on every use). */
 export type PublicId = string;
 export type NotifyType = "info" | "success" | "warning" | "error";
 /** Widgets a resource may hide. `health` and `toasts` are never hideable (`WIDGET_LOCKED`). */
@@ -29,6 +29,7 @@ export type SetMoneyCode = "INVALID_PLAYER" | "INVALID_AMOUNT" | "NOT_READY" | "
 /** `INVALID_INPUT` is also returned when `hidden` is not a boolean. */
 export type SetWidgetHiddenCode = "INVALID_PLAYER" | "INVALID_WIDGET" | "WIDGET_LOCKED" | "INVALID_OWNER" | "INVALID_INPUT" | "NOT_READY" | "NO_HUD" | "SESSION_MISMATCH";
 
+export type GetMoneyCode = "INVALID_PLAYER" | "NOT_READY" | "NO_HUD" | "SESSION_MISMATCH";
 export type SetHiddenCode = "INVALID_PLAYER" | "INVALID_OWNER" | "INVALID_INPUT" | "NOT_READY" | "NO_HUD" | "SESSION_MISMATCH";
 
 export interface Hud {
@@ -39,6 +40,8 @@ export interface Hud {
   notify(playerId: number, input: NotifyInput, options?: HudCallOptions): HudResult<NotifyCode>;
   /** `amount`: integer 0..999999999, or `null` to hide the widget. Coalesced to one send per 250 ms (latest value wins). */
   setMoney(playerId: number, amount: number | null, options?: HudCallOptions): HudResult<SetMoneyCode>;
+  /** Last amount given to `setMoney` for the player's live session (`null` when none or hidden). Never throws; no economy table behind it. */
+  getMoney(playerId: number, options?: HudCallOptions): HudOk & { amount: number | null } | HudFailure<GetMoneyCode | "INTERNAL_ERROR">;
   /**
    * Hides a widget while any `owner` (1-64 chars of `A-Za-z0-9:_.-`, at most 16 per widget) holds it; `hidden: false` releases that owner.
    * Owners are cleared with the session.

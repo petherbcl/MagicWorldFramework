@@ -196,7 +196,7 @@ test("no database variable is read: server/ never touches process.env, MS_SQL or
 });
 test("package.json matches the manifest of the plan", () => {
   const pkg = require("../package.json");
-  assert.equal(pkg.version, "0.1.0");
+  assert.equal(pkg.version, "0.2.0");
   assert.equal(pkg.engines.node, ">=22.13.0");
   assert.deepEqual(pkg.mafiahub.resourceDependencies, ["ms-sql", "ms-core", "ms-character"]);
   assert.deepEqual(pkg.mafiahub.exports, ["Hud"]);

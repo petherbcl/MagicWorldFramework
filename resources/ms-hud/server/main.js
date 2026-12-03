@@ -48,6 +48,15 @@ function admit(player) {
 
 Events.on("ms:characterReady", payload => { if (ready) safe("opening the HUD", () => hud.open(payload)); });
 Events.on("ms:sessionEnded", payload => { if (ready) safe("closing the HUD", () => hud.sessionEnded(payload)); });
+// ms-core menu open/close (payload of ms:menuOpened|ms:menuClosed): the whole HUD is hidden for the owner "ms-core:menu".
+// Malformed payloads are ignored; a close without an open only releases an owner nobody holds (a no-op).
+const MENU_OWNER = "ms-core:menu";
+function menuSuppress(payload, hidden) {
+  if (!hud || !isPlain(payload) || !Number.isSafeInteger(payload.playerId) || payload.playerId <= 0 || typeof payload.sessionId !== "string") return;
+  hud.api.setHidden(payload.playerId, MENU_OWNER, hidden, { sessionId: payload.sessionId });
+}
+Events.on("ms:menuOpened", payload => { if (ready) safe("hiding the HUD for the menu", () => menuSuppress(payload, true)); });
+Events.on("ms:menuClosed", payload => { if (ready) safe("showing the HUD after the menu", () => menuSuppress(payload, false)); });
 Events.on("playerDisconnect", player => {
   if (!player) return;
   ingress.delete(player.id);

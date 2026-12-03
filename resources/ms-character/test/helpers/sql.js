@@ -73,6 +73,13 @@ async function startDb(target) {
     currentSchema: mysqlFamily ? "DATABASE()" : "current_schema()",
     // Drops ms-character's table (ms-core's tables stay) so the DDL can be re-run from nothing.
     async dropCharacterTables() { await sql.query("DROP TABLE IF EXISTS ms_characters"); },
+    // Recreates ms_characters the way versions before 0.7.0 did (no play_seconds), for the startup check.
+    async createOutdatedCharacterTable() {
+      await sql.query("DROP TABLE IF EXISTS ms_characters");
+      await sql.query(mysqlFamily
+        ? "CREATE TABLE ms_characters (id BIGINT AUTO_INCREMENT PRIMARY KEY,user_id BIGINT NOT NULL,first_name VARCHAR(64) NOT NULL,last_name VARCHAR(64) NOT NULL,house VARCHAR(32) NOT NULL,state JSON NOT NULL,version INT NOT NULL DEFAULT 0,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),last_played_at DATETIME(3) NULL,deleted_at DATETIME(3) NULL)"
+        : "CREATE TABLE ms_characters (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,user_id BIGINT NOT NULL,first_name TEXT NOT NULL,last_name TEXT NOT NULL,house TEXT NOT NULL,state JSONB NOT NULL DEFAULT '{}',version INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),last_played_at TIMESTAMPTZ,deleted_at TIMESTAMPTZ)");
+    },
     async stop() {
       for (const item of owned) await item.close();
       await server.stop();

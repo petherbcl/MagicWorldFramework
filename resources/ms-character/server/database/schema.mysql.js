@@ -10,7 +10,7 @@ module.exports = Object.freeze([
   `CREATE TABLE IF NOT EXISTS ms_characters (
  id BIGINT AUTO_INCREMENT PRIMARY KEY,user_id BIGINT NOT NULL,
  first_name VARCHAR(64) NOT NULL,last_name VARCHAR(64) NOT NULL,house VARCHAR(32) NOT NULL,
- state JSON NOT NULL,version INT NOT NULL DEFAULT 0,
+ state JSON NOT NULL,version INT NOT NULL DEFAULT 0,play_seconds INT NOT NULL DEFAULT 0,
  created_at ${TS},updated_at ${TS},last_played_at DATETIME(3) NULL,deleted_at DATETIME(3) NULL,
  KEY ms_characters_user (user_id),
  KEY ms_characters_user_active (user_id,deleted_at),

@@ -42,6 +42,36 @@ test("a missing env file falls back to the supplied environment", t => {
 test("explicit test environments do not import the operator's real env file", () => {
   assert.equal(loadConfig({}).serverKey, "MagicSchoolRP");
 });
+test("MS_CUSTOM_MENU defaults to true and accepts only exact true/false", () => {
+  assert.equal(loadConfig({}).customMenu, true);
+  assert.equal(loadConfig({ MS_CUSTOM_MENU: "true" }).customMenu, true);
+  assert.equal(loadConfig({ MS_CUSTOM_MENU: "false" }).customMenu, false);
+  for (const bad of ["1", "yes", "True", " true"]) assert.throws(() => loadConfig({ MS_CUSTOM_MENU: bad }), /Invalid MS_CUSTOM_MENU/);
+});
+test("menu constants and the config are frozen", () => {
+  const config = loadConfig({});
+  assert.deepEqual(config.menu, { openMinIntervalMs: 300, ingressBurst: 6, ingressRefillMs: 500, closedBurst: 4, closedRefillMs: 500, refreshMs: 1000, maxOpenMs: 600000, hintDelayMs: 700, hintDurationMs: 6000 });
+  assert.ok(Object.isFrozen(config));
+  assert.ok(Object.isFrozen(config.menu));
+});
+test("customMenu with pauseMenu disabled warns by code and does not block startup", () => {
+  const warnings = [];
+  const logger = { warn: message => warnings.push(message) };
+  const config = loadConfig({ MS_DISABLED_GAME_MENUS: "pauseMenu" }, { logger });
+  assert.equal(config.customMenu, true);
+  assert.deepEqual(config.disabledGameMenus, ["pauseMenu"]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /MENU_PAUSE_MENU_CONFLICT/);
+  loadConfig({ MS_DISABLED_GAME_MENUS: "pauseMenu", MS_CUSTOM_MENU: "false" }, { logger });
+  loadConfig({ MS_DISABLED_GAME_MENUS: "toolWheel" }, { logger });
+  assert.equal(warnings.length, 1);
+});
+test("no MS_SQL_* or MS_DATABASE_* variable is read", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../server/config.js"), "utf8");
+  assert.doesNotMatch(source, /MS_(SQL|DATABASE)_/);
+  const config = loadConfig({ MS_SQL_URL: "postgres://x", MS_DATABASE_URL: "postgres://y" });
+  assert.equal(JSON.stringify(config).includes("postgres://"), false);
+});
 test("required identifiers are parsed, deduplicated and validated", () => {
   assert.deepEqual(loadConfig({}).requiredIdentifiers, []);
   assert.deepEqual(loadConfig({ MS_REQUIRED_IDENTIFIERS: " discordId, steamId,discordId " }).requiredIdentifiers, [["discordId"], ["steamId"]]);

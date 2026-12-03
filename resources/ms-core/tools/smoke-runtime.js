@@ -26,7 +26,19 @@ async function availablePort() {
   }
   throw new Error("No free TCP/UDP port");
 }
-async function main() {
+// One isolated runtime per scenario: real ArcaneMPServer.exe in .tmp/, its own PGlite, a copy of every resource without secrets.
+const SCENARIOS = {
+  full: { menu: undefined, expectMenu: true },
+  menuOff: { menu: "false", expectMenu: false, lean: true },
+  menuBanana: { menu: "banana", failClosed: "Invalid MS_CUSTOM_MENU", lean: true },
+  // Pre-0.7.0 table. PostgreSQL upgrades it in place (ALTER ... IF NOT EXISTS), so MS_CHARACTER_SCHEMA_OUTDATED is not reachable
+  // with a user that may ALTER; with ALTER refused the statement itself fails first (SQL_ERROR). The code is covered by
+  // ms-character/test/repository.test.js with an injected sql.
+  outdatedUpgrade: { outdatedTable: "upgrade", expectMenu: true },
+  outdatedRefused: { outdatedTable: "refused", failClosed: "ms-character] startup failed" }
+};
+async function runScenario(name) {
+  const scenario = SCENARIOS[name];
   const root = path.resolve(__dirname, "../../.."), resource = path.resolve(__dirname, "..");
   const directory = path.join(root, ".tmp", "ms-core-postgres-" + crypto.randomBytes(5).toString("hex"));
   fs.mkdirSync(path.join(directory, "resources"), { recursive: true });
@@ -43,24 +55,32 @@ async function main() {
     }
   }
   copyResource(resource, destination);
+  // The packaged ms-core must carry the menu page that the manifest lists ("files": client/menu/**).
+  if (!fs.existsSync(path.join(destination, "client", "menu", "index.html"))) throw new Error("client/menu/index.html missing from ms-core");
+  if (scenario.menu !== undefined) fs.writeFileSync(path.join(destination, ".env"), "MS_CUSTOM_MENU=" + scenario.menu + "\n");
   copyResource(path.join(root, "resources", "ms-sql"), path.join(directory, "resources", "ms-sql"));
   copyResource(path.join(root, "resources", "ms-character"), path.join(directory, "resources", "ms-character"));
   // ms-spawn has no database; its .env is not copied (secrets rule), so the example defaults become the smoke .env.
   copyResource(path.join(root, "resources", "ms-spawn"), path.join(directory, "resources", "ms-spawn"));
   fs.copyFileSync(path.join(root, "resources", "ms-spawn", ".env.example"), path.join(directory, "resources", "ms-spawn", ".env"));
+  // ms-hud keeps its data in ms-sql and has no secrets of its own; copied without .env like the others.
+  copyResource(path.join(root, "resources", "ms-hud"), path.join(directory, "resources", "ms-hud"));
   // Optional: the sample gamemode is not part of every checkout.
   if (fs.existsSync(path.join(root, "resources", "my-gamemode"))) fs.cpSync(path.join(root, "resources", "my-gamemode"), path.join(directory, "resources", "my-gamemode"), { recursive: true });
   const probe = path.join(directory, "resources", "ms-smoke"); fs.mkdirSync(probe);
-  fs.writeFileSync(path.join(probe, "package.json"), JSON.stringify({ name: "ms-smoke", mafiahub: { serverScripts: ["main.js"], resourceDependencies: ["ms-sql", "ms-core", "ms-character", "ms-spawn"] } }));
+  fs.writeFileSync(path.join(probe, "package.json"), JSON.stringify({ name: "ms-smoke", mafiahub: { serverScripts: ["main.js"], resourceDependencies: ["ms-sql", "ms-core", "ms-character", "ms-spawn", "ms-hud"] } }));
   fs.writeFileSync(path.join(probe, "main.js"), `Events.on("resourceStart", async name => {
     if(name!=="ms-smoke") return; const core=Exports.get("ms-core","Core");
     const sql=Exports.get("ms-sql","Sql");
     if(!sql || sql.dialect!=="postgres" || !sql.isReady()) throw new Error("Invalid ms-sql export");
-    if(core.version!=="0.8.1" || core.Users.isReady(12345)!==false || await core.Users.hasPermission(12345,"admin")!==false) throw new Error("Invalid core export");
+    if(core.version!=="0.9.0" || core.Users.isReady(12345)!==false || await core.Users.hasPermission(12345,"admin")!==false) throw new Error("Invalid core export");
+    if(!core.Menu || core.Menu.enabled!==${scenario.expectMenu === true} || core.Menu.isOpen(1)!==false) throw new Error("Invalid core menu export");
     const characters=Exports.get("ms-character","Characters");
-    if(!characters || characters.version!=="0.6.1" || characters.isPlaying(12345)!==false || characters.getSelected(12345)!==null) throw new Error("Invalid character export");
+    if(!characters || characters.version!=="0.7.0" || characters.isPlaying(12345)!==false || characters.getSelected(12345)!==null) throw new Error("Invalid character export");
     const spawn=Exports.get("ms-spawn","Spawn");
     if(!spawn || spawn.version!=="0.5.2" || spawn.isReady()!==true || spawn.locations().length!==6 || spawn.locations().some(l=>"x" in l)) throw new Error("Invalid spawn export");
+    const hud=Exports.get("ms-hud","Hud");
+    if(!hud || hud.version!=="0.2.0" || hud.isReady()!==true) throw new Error("Invalid hud export");
     console.log("MS_CORE_POSTGRES_PROBE_OK"); });`);
   const engine = await PGlite.create(), server = new PGLiteSocketServer({ db: engine, host: "127.0.0.1", port: 0, maxConnections: 8 });
   let child, admin, adminSql;
@@ -72,36 +92,68 @@ async function main() {
     fs.writeFileSync(path.join(directory, "resources", "ms-sql", ".env"), "MS_SQL_URL=" + connection + "\nMS_SQL_SCHEMA=" + SMOKE_SCHEMA + "\nMS_SQL_POOL_SIZE=2\n");
     fs.writeFileSync(path.join(directory, "server.json"), JSON.stringify({ host: "127.0.0.1", port: await availablePort(), maxplayers: 2,
       password: crypto.randomBytes(24).toString("hex"), "package-secret": crypto.randomBytes(32).toString("hex"), "server-token": "" }));
+    adminSql = createSql({ config: loadSqlConfig({ MS_SQL_URL: connection, MS_SQL_SCHEMA: SMOKE_SCHEMA, MS_SQL_POOL_SIZE: "1" }, { envFile: null }) });
+    await adminSql.awaitConnection(10000);
+    admin = new Repository(adminSql);
+    if (scenario.outdatedTable) {
+      // A pre-0.7.0 table without play_seconds, and an event trigger that refuses ALTER TABLE so the in-place upgrade fails.
+      await admin.createTables();
+      await new (require("../../ms-character/server/database/repository").Repository)(adminSql).createTables();
+      await adminSql.query("ALTER TABLE ms_characters DROP COLUMN play_seconds");
+      if (scenario.outdatedTable === "refused") {
+      await adminSql.query("CREATE FUNCTION ms_smoke.refuse_alter() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'smoke: alter refused'; END $$");
+      await adminSql.query("CREATE EVENT TRIGGER ms_smoke_refuse_alter ON ddl_command_start WHEN TAG IN ('ALTER TABLE') EXECUTE FUNCTION ms_smoke.refuse_alter()");
+      }
+    }
     child = spawn(path.join(root, "ArcaneMPServer.exe"), [], { cwd: directory, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     let output = ""; child.stdout.on("data", chunk => { output += chunk; }); child.stderr.on("data", chunk => { output += chunk; });
     const logPath = path.join(directory, "logs", "hogwarts-mp.log");
     const log = () => fs.existsSync(logPath) ? fs.readFileSync(logPath, "utf8") : output;
-    async function waitFor(predicate) {
-      const deadline = Date.now() + 25000;
+    async function waitFor(predicate, limit = 25000) {
+      const deadline = Date.now() + limit;
       while (Date.now() < deadline && child.exitCode === null) { if (predicate(log())) return; await delay(100); }
       throw new Error("Runtime startup/reload failed: " + log().slice(-6000));
     }
-    await waitFor(text => text.includes("MS_CORE_POSTGRES_PROBE_OK") && text.includes("character lobby ready") && text.includes("ms-spawn ready") && text.includes("Server successfully started"));
-    adminSql = createSql({ config: loadSqlConfig({ MS_SQL_URL: connection, MS_SQL_SCHEMA: SMOKE_SCHEMA, MS_SQL_POOL_SIZE: "1" }, { envFile: null }) });
-    await adminSql.awaitConnection(10000);
-    admin = new Repository(adminSql);
+    const stop = async () => {
+      const exit = once(child, "exit"); child.stdin.end("stop\n");
+      let alarm;
+      const timeout = new Promise((resolve, reject) => { alarm = setTimeout(() => reject(new Error("Shutdown timeout")), 12000); alarm.unref(); });
+      return (await Promise.race([exit, timeout]).finally(() => clearTimeout(alarm)))[0];
+    };
+    if (scenario.failClosed) {
+      // Invalid flag: ms-core refuses to start, so the probe (which needs the Core export) never reports OK.
+      await waitFor(text => text.includes(scenario.failClosed) && text.includes("Server successfully started"));
+      await delay(1500);
+      if (log().includes("MS_CORE_POSTGRES_PROBE_OK") || log().includes("character lobby ready")) throw new Error("the runtime started although it must fail closed");
+      await stop();
+      console.log("PASS [" + name + "]: failed closed (" + scenario.failClosed + "), probe never ran");
+      return directory;
+    }
+    await waitFor(text => text.includes("MS_CORE_POSTGRES_PROBE_OK") && text.includes("character lobby ready") && text.includes("ms-spawn ready") && text.includes("[ms-hud] HUD ready") && text.includes("Server successfully started"));
     const registered = await admin.register(null, crypto.createHash("sha256").update("isolated-smoke-account").digest("hex"), { hardwareId: "isolated-smoke-device" });
     if (registered.userId !== "1" || registered.allowlist !== "pending") throw new Error("Numeric PostgreSQL ID failed");
     await admin.setAllowlist("1", "approved", "console:smoke");
     child.stdin.write("ensure ms-core\n");
     await waitFor(text => (text.match(/MS_CORE_POSTGRES_PROBE_OK/g) || []).length >= 2);
-    const exit = once(child, "exit"); child.stdin.end("stop\n");
-    let alarm;
-    const timeout = new Promise((resolve, reject) => { alarm = setTimeout(() => reject(new Error("Shutdown timeout")), 12000); alarm.unref(); });
-    const [code] = await Promise.race([exit, timeout]).finally(() => clearTimeout(alarm));
+    const code = await stop();
     if (code !== 0 || log().toLowerCase().includes("[error]")) throw new Error(log().slice(-6000));
     const tables = await adminSql.scalar("SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='ms_characters'");
     if (!tables) throw new Error("ms-character tables missing");
-    console.log("PASS: PostgreSQL schema, numeric registration, external approval, ms-core, ms-character and ms-spawn exports, ensure and clean shutdown");
-    console.log("Isolated runtime logs: " + directory);
+    const column = await adminSql.scalar("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='ms_characters' AND column_name='play_seconds'");
+    if (!column) throw new Error("ms_characters.play_seconds missing");
+    console.log("PASS [" + name + "]: PostgreSQL schema, numeric registration, external approval, ms-core (Menu.enabled=" + (scenario.expectMenu === true) + "), ms-character, ms-spawn and ms-hud exports, play_seconds, ensure and clean shutdown");
+    return directory;
   } finally {
     if (child && child.exitCode === null) { child.kill(); await once(child, "exit").catch(() => {}); }
     if (adminSql) await adminSql.close(); await server.stop(); await engine.close();
+  }
+}
+async function main() {
+  // Optional filter: node smoke-runtime.js menuOff outdated
+  const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENARIOS);
+  for (const name of names) {
+    if (!SCENARIOS[name]) throw new Error("Unknown smoke scenario: " + name);
+    console.log("Isolated runtime logs: " + await runScenario(name));
   }
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

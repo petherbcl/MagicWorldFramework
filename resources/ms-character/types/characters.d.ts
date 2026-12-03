@@ -1,4 +1,4 @@
-/** ms-character 0.4.0 server-only API (Exports.get("ms-character", "Characters")). IDs are decimal strings. */
+/** ms-character 0.7.0 server-only API (Exports.get("ms-character", "Characters")). IDs are decimal strings. */
 export type PublicId = string;
 export type House = "Unaffiliated" | "Gryffindor" | "Hufflepuff" | "Ravenclaw" | "Slytherin";
 export type LobbyStatus = "loading" | "lobby" | "creating" | "deleting" | "applying" | "playing" | "closed";
@@ -17,6 +17,16 @@ export interface Character extends CharacterSummary {
 /** Server events: ms:characterLobby (lobby opened) and ms:characterReady (character restored, player released). */
 export interface CharacterReady { playerId: number; sessionId: PublicId; userId: PublicId; characterId: PublicId; }
 export interface CharacterLobby { playerId: number; sessionId: PublicId; userId: PublicId; characters: number; }
+/** Result of Characters.menuInfo: a fresh object, never the character itself (no state, look, inventory, location or userId). */
+export interface CharacterMenuInfo {
+  characterId: PublicId; firstName: string; lastName: string; house: House;
+  /** No source in v1 (always null). */
+  year: null;
+  /** Integers >= 0. Includes the live part (at most 900 s) since the last accrual; AFK time counts. */
+  playtime: { totalSeconds: number; sessionSeconds: number };
+  /** Start of the previous session (ISO), null the first time. */
+  lastSessionAt: string | null;
+}
 export interface Characters {
   readonly version: string;
   isPlaying(playerId: number): boolean;
@@ -24,4 +34,6 @@ export interface Characters {
   getSelected(playerId: number): Character | null;
   list(playerId: number): Promise<CharacterSummary[]>;
   save(playerId: number): Promise<boolean>;
+  /** Null unless the player is playing with a valid session. Synchronous, read-only, never touches the database. */
+  menuInfo(playerId: number): CharacterMenuInfo | null;
 }

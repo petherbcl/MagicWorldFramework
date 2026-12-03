@@ -454,11 +454,82 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
     assert.deepEqual(setLook, [characterId]); assert.equal(lookCalls, 0);
     assert.equal(g.kicks.length, 0);
   });
-  test("version 0.6.1 matches package.json, api.version and the README", async t => {
+  test("version 0.7.0 matches package.json, api.version, the README and the types", async t => {
     const f = await fixture(t);
     const fs = require("node:fs"), path = require("node:path");
     const pkg = require("../package.json"), readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8");
-    assert.equal(f.lobby.api.version, "0.6.1"); assert.equal(pkg.version, "0.6.1"); assert.match(readme, /versão 0.6.1/);
+    const types = fs.readFileSync(path.join(__dirname, "..", "types", "characters.d.ts"), "utf8");
+    assert.equal(f.lobby.api.version, "0.7.0"); assert.equal(pkg.version, "0.7.0"); assert.match(readme, /versão 0.7.0/); assert.match(types, /ms-character 0\.7\.0/);
+  });
+
+  // Play time (STORY-03.02): real repository, fake clock.
+  async function playing(t, overrides, settings) {
+    const f = await fixture(t, overrides, settings); await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    f.advance(1000); await f.lobby.select(1, characterId);
+    const seconds = async () => (await f.repository.get(characterId)).playSeconds;
+    return { ...f, characterId, seconds };
+  }
+  test("play time grows 30 s per autosave tick while playing", async t => {
+    const f = await playing(t);
+    assert.equal(await f.seconds(), 0);
+    for (let i = 1; i <= 3; i++) { f.advance(30000); await f.lobby.saveAll(); assert.equal(await f.seconds(), 30 * i); }
+  });
+  test("nothing is accumulated while the character is in the lobby", async t => {
+    const f = await fixture(t); await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    f.advance(60000); await f.lobby.saveAll();
+    assert.equal((await f.repository.get(characterId)).playSeconds, 0); assert.equal(f.lobby.api.menuInfo(1), null);
+  });
+  test("time spent in applying does not count", async t => {
+    let advanceApply = () => {};
+    const f = await fixture(t, { async apply() { advanceApply(); } }); await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    advanceApply = () => f.advance(3600000); f.advance(1000); await f.lobby.select(1, characterId);
+    assert.deepEqual(f.lobby.api.menuInfo(1).playtime, { totalSeconds: 0, sessionSeconds: 0 });
+    f.advance(30000); await f.lobby.saveAll(); assert.equal((await f.repository.get(characterId)).playSeconds, 30);
+  });
+  test("a failed autosave followed by a good one saves the full sum without losing or duplicating", async t => {
+    const f = await playing(t); const original = f.repository.save.bind(f.repository); let fail = true;
+    f.repository.save = async (...args) => { if (fail) { fail = false; throw Object.assign(new Error("down"), { code: "SQL_TIMEOUT" }); } return original(...args); };
+    f.advance(30000); await f.lobby.saveAll(); assert.equal(await f.seconds(), 0);
+    f.advance(30000); await f.lobby.saveAll(); assert.equal(await f.seconds(), 60);
+    f.advance(30000); await f.lobby.saveAll(); assert.equal(await f.seconds(), 90);
+  });
+  test("clock jumps count at most 900 s forwards and nothing backwards", async t => {
+    const f = await playing(t);
+    f.advance(3600000); await f.lobby.saveAll(); assert.equal(await f.seconds(), 900);
+    f.advance(-5000); await f.lobby.saveAll(); assert.equal(await f.seconds(), 900);
+    f.advance(30000); await f.lobby.saveAll(); assert.equal(await f.seconds(), 930);
+  });
+  test("disconnect saves the pending seconds", async t => {
+    const f = await playing(t);
+    f.advance(45000); await f.lobby.disconnect(1); assert.equal(await f.seconds(), 45);
+  });
+  test("a revision conflict ends the session as before and does not change play_seconds", async t => {
+    const f = await playing(t); f.advance(30000);
+    await sql.update("UPDATE ms_characters SET version=version+1 WHERE id=?", [f.characterId]);
+    await f.lobby.saveAll();
+    assert.match(f.kicks.at(-1).reason, /alterada/); assert.equal(f.lobby.api.isPlaying(1), false); assert.equal(await f.seconds(), 0);
+  });
+  test("menuInfo: null outside playing, stale session or reused playerId; exact keys with the live part and no mutation", async t => {
+    const f = await fixture(t); await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    assert.equal(f.lobby.api.menuInfo(1), null); assert.equal(f.lobby.api.menuInfo(99), null);
+    f.advance(1000); await f.lobby.select(1, characterId);
+    f.advance(10000);
+    const info = f.lobby.api.menuInfo(1);
+    assert.deepEqual(Object.keys(info).sort(), ["characterId", "firstName", "house", "lastName", "lastSessionAt", "playtime", "year"]);
+    assert.deepEqual(info, { characterId, firstName: "Ana", lastName: "Silva", house: "Ravenclaw", year: null,
+      playtime: { totalSeconds: 10, sessionSeconds: 10 }, lastSessionAt: null });
+    assert.deepEqual(f.lobby.api.menuInfo(1), info); // reading mutates nothing
+    f.advance(2000); assert.equal(f.lobby.api.menuInfo(1).playtime.sessionSeconds, 12);
+    await f.lobby.saveAll(); assert.equal((await f.repository.get(characterId)).playSeconds, 12);
+    assert.deepEqual(f.lobby.api.menuInfo(1).playtime, { totalSeconds: 12, sessionSeconds: 12 });
+    info.playtime.totalSeconds = 999; assert.equal(f.lobby.api.menuInfo(1).playtime.totalSeconds, 12);
+    f.sessions.set(1, { sessionId: "other", userId: "1", ready: true }); assert.equal(f.lobby.api.menuInfo(1), null);
+    f.sessions.set(1, { sessionId: "s1", userId: "1", ready: true }); assert.notEqual(f.lobby.api.menuInfo(1), null);
+    // A second session reports the start of the first one, read before touch.
+    const before = (await f.repository.get(characterId)).lastPlayedAt; assert.ok(before);
+    await f.lobby.disconnect(1); await f.join(); f.advance(1000); await f.lobby.select(1, characterId);
+    assert.equal(f.lobby.api.menuInfo(1).lastSessionAt, before);
+    assert.equal(f.lobby.api.menuInfo(1).playtime.totalSeconds, 12);
   });
 
   test("creations are capped per account in 24 h, deleted characters included (M-01)", async t => {

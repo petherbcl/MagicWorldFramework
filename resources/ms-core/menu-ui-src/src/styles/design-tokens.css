@@ -1,0 +1,493 @@
+/* ==========================================================================
+   MagicSchoolRP · ms-character design tokens
+   Source: templates/design-tokens.template.css (variable names kept).
+   Identity: 19th-century school of magic, deep night blue, fine gold filigree,
+   serif small-caps titles, subtle glow on the selected item.
+
+   Hard constraints honoured here:
+   - Software-rendered CEF: no backdrop-filter, no large blurs, glows are static
+     (fade them in/out with an opacity pseudo-element, never animate box-shadow).
+   - CSP 'self': no remote fonts. Display font is bundled (see section 4).
+   - Transitions <= 200ms on opacity / transform / color properties only.
+
+   Contrast ratios: WCAG 2.1 relative luminance, computed per pair.
+   Background references: night #0B141C, night-mid #0F1B25, ink #13202B,
+   ink-raised #1A2A37.
+   ========================================================================== */
+
+:root {
+  /* --- 1. SURFACES AND BACKGROUNDS ------------------------------------- */
+  --color-bg-base: #0B141C;          /* "night": global background (60%) */
+  --color-bg-base-mid: #0F1B25;      /* "night-mid": right edge of the panel gradient, equals the avatar backdrop outer stop */
+  --color-bg-surface: #13202B;       /* "ink": cards, dialogs, tiles (30%) */
+  --color-bg-surface-hover: #1A2A37; /* "ink-raised": hover / raised surfaces */
+  --color-bg-inset: #0B141C;         /* text inputs, slider track well */
+  --color-bg-glass: rgba(11, 20, 28, 0.86); /* opaque-ish scrim panels; NO blur (software CEF) */
+  --backdrop-blur: none;             /* intentionally disabled: backdrop-filter is forbidden */
+  --color-scrim: rgba(6, 11, 16, 0.78);     /* modal dimming layer, no blur */
+
+  /* SUPERSEDED by D8 (section 8): the panel is transparent; .world-vignette darkens the panel side.
+     Kept for reference / non-world surfaces only (e.g. states.html sheet background). */
+  --panel-bg: linear-gradient(90deg, #0B141C 0%, #0D1720 60%, #0F1B25 100%);
+
+  /* SUPERSEDED by Rev. 2 / D8: AvatarPreview was dropped; behind the character is the live game
+     world, treated by the CSS vignette (section 8). Values kept as history only; do not use.
+     (Old note: painted by the GAME behind the 3D character; solid fallback --avatar-backdrop-solid.) */
+  --avatar-backdrop: radial-gradient(ellipse 70% 60% at 50% 42%, #1F3546 0%, #162836 45%, #0F1B25 100%);
+  --avatar-backdrop-solid: #13202B;
+  --avatar-backdrop-center: #1F3546;
+  --avatar-backdrop-mid: #162836;
+  --avatar-backdrop-edge: #0F1B25;
+
+  /* --- 2. ACCENTS AND GRADIENTS (10%) ---------------------------------- */
+  --color-accent-primary: #D5B87B;        /* "gold": titles, primary CTA fill, active tab ring */
+  --color-accent-primary-hover: #E8CF96;  /* "gold-bright" */
+  --color-accent-primary-active: #B89A5E; /* "gold-deep" */
+  --color-accent-secondary: #86D3E3;      /* "arcane": SELECTED option outline + glow (game-like cyan) */
+  --color-accent-gradient: linear-gradient(180deg, #E8CF96 0%, #D5B87B 55%, #B89A5E 100%);
+  --color-brass: #857150;                 /* hairlines, frames, input borders (raised from #756344 to pass 3:1) */
+  --color-crimson: #8E2A22;               /* destructive fill + CTA ribbon */
+  --color-crimson-bright: #A3342A;
+  --color-crimson-deep: #6E1D19;
+  --cta-ribbon: linear-gradient(180deg, #A3342A 0%, #8E2A22 55%, #6E1D19 100%);
+
+  /* --- 3. SYSTEM STATES ------------------------------------------------- */
+  --color-success: #8FCFA4;               /* "verdant" */
+  --color-success-bg: rgba(143, 207, 164, 0.10);
+  --color-warning: #E6B65C;               /* "amber" */
+  --color-warning-bg: rgba(230, 182, 92, 0.10);
+  --color-danger: #F08A78;                /* "ember": error TEXT and invalid borders */
+  --color-danger-bg: rgba(240, 138, 120, 0.10);
+  --color-info: #86D3E3;                  /* "arcane" */
+  --color-info-bg: rgba(134, 211, 227, 0.08);
+  --color-focus: #F3E3B5;                 /* focus ring, distinct from selected (cyan) and preview (gold) */
+
+  /* --- 4. TYPOGRAPHY ----------------------------------------------------- */
+  --color-text-primary: #EEE8D9;   /* "parchment" */
+  --color-text-secondary: #B4B9BD; /* "mist" */
+  --color-text-muted: #8A949C;     /* "fog": captions, placeholders, dates */
+  --color-text-accent: #D5B87B;    /* gold titles */
+  --color-text-on-accent: #0B141C; /* night text on gold buttons */
+
+  /* Display: Cinzel (SIL Open Font License 1.1, Natanael Gama), bundled locally.
+     File: cinzel-latin-wght-normal.woff2 (variable 400-900, Latin subset covers
+     pt-PT: á à â ã ç é ê í ó ô õ ú), from the npm package @fontsource-variable/cinzel.
+     Body: Georgia, a Windows system font (no file shipped). */
+  --font-family-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --font-family-body: Georgia, "Times New Roman", serif;
+  --font-family-mono: Consolas, "Courier New", monospace;
+
+  /* Fluid root: 16px up to 1920px wide, grows to 20px at 2560px. Everything below is rem. */
+  --font-root: clamp(16px, 0.625vw + 4px, 20px);
+
+  --font-size-xs: 0.75rem;     /* 12px: uppercase eyebrow only, tracked +0.3em */
+  --font-size-sm: 0.875rem;    /* 14px: captions, dates, helper text */
+  --font-size-md: 1rem;        /* 16px: body */
+  --font-size-lg: 1.125rem;    /* 18px: group subtitles (display, uppercase) */
+  --font-size-xl: 1.25rem;     /* 20px: card names, tile numbers */
+  --font-size-2xl: 1.5rem;     /* 24px: CTA label, dialog title */
+  --font-size-3xl: 2rem;       /* 32px: panel title */
+  --font-size-display: 2.5rem; /* 40px: loading screen title */
+
+  --font-weight-regular: 400;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --letter-spacing-title: 0.06em;  /* uppercase display titles */
+  --letter-spacing-label: 0.1em;   /* uppercase button labels */
+  --letter-spacing-eyebrow: 0.3em;
+  --line-height-body: 1.55;
+  --line-height-tight: 1.15;
+
+  /* --- 5. SPACING (4px base, rem) --------------------------------------- */
+  --space-1: 0.25rem;  /* 4  */
+  --space-2: 0.5rem;   /* 8  */
+  --space-3: 0.75rem;  /* 12 */
+  --space-4: 1rem;     /* 16 */
+  --space-5: 1.25rem;  /* 20 */
+  --space-6: 1.5rem;   /* 24 */
+  --space-8: 2rem;     /* 32 */
+  --space-10: 2.5rem;  /* 40 */
+  --space-12: 3rem;    /* 48 */
+  --space-16: 4rem;    /* 64 */
+
+  /* Layout */
+  --panel-w: max(34rem, 46vw);         /* panel width, shared by the grid AND the world vignette */
+  --panel-width: var(--panel-w);       /* left column; right column = avatar anchor */
+  --target-min: 2.75rem;               /* 44px minimum hit target */
+  --tab-size: 3.5rem;                  /* 56px circular category tab */
+  --tile-min: 4rem;                    /* 64px option tile */
+  --avatar-safe-bottom: 9rem;          /* CTA + key hints band overlapping the anchor bottom */
+
+  /* --- 6. BORDERS, SHADOWS, ELEVATION ----------------------------------- */
+  --border-width: 1px;
+  --border-subtle: rgba(213, 184, 123, 0.16);  /* inner filigree lines (decorative) */
+  --border-accent: #857150;                    /* brass: control boundaries, 3.53:1 on ink */
+  --radius-sm: 2px;    /* tiles, inputs, choice buttons (engraved, near-square) */
+  --radius-md: 4px;    /* cards, dialog */
+  --radius-lg: 6px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  /* Static only. Never transition these; fade a pseudo-element's opacity instead. */
+  --shadow-sm: 0 1px 2px rgba(4, 8, 12, 0.5);
+  --shadow-md: 0 6px 16px -6px rgba(4, 8, 12, 0.6);
+  --shadow-lg: 0 16px 32px -12px rgba(4, 8, 12, 0.7);
+  --shadow-glow: 0 0 0 1px rgba(232, 207, 150, 0.55), 0 0 14px rgba(213, 184, 123, 0.35);   /* gold: active tab, preview */
+  --shadow-glow-arcane: 0 0 0 1px rgba(134, 211, 227, 0.6), 0 0 14px rgba(134, 211, 227, 0.35); /* cyan: selected */
+
+  /* --- 7. MOTION ---------------------------------------------------------
+     transitions-dev / transitions-polish are NOT installed: values follow the
+     fallback in ui-ux-best-practices.md §2.5, capped at 200ms by the brief.
+     Only opacity, transform and color properties (color, border-color,
+     background-color) may transition. */
+  --ease-spring: cubic-bezier(0.2, 0, 0, 1);        /* no overshoot: software CEF, keep it calm */
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);      /* standard, micro-interactions */
+  --ease-smooth-out: cubic-bezier(0.2, 0, 0, 1);    /* enter */
+  --ease-smooth-in: cubic-bezier(0.4, 0, 1, 1);     /* exit */
+  --duration-instant: 100ms;  /* press feedback */
+  --duration-fast: 150ms;     /* hover, focus, color, exits */
+  --duration-normal: 200ms;   /* enters: dialog, tab panel, screen swap (hard cap) */
+  --hover-lift: -2px;
+  --press-scale: 0.98;
+
+  /* --- 8. WORLD VIGNETTE (decision D8, Rev. 2) ---------------------------
+     The live game world sits behind the character; CEF renders on top.
+     A fixed, pointer-transparent layer of night-blue gradients darkens the
+     panel side and the edges. Gradients + opacity only. See handoff §11.
+     Worst-case contrast is computed over a pure-white sky (sRGB compositing). */
+  --vignette-rgb: 11 20 28;            /* night #0B141C */
+  --vignette-panel: 0.94;              /* x = 0 */
+  --vignette-panel-edge: 0.92;         /* panel right edge; >= 0.92 keeps fog 4.91:1 over white */
+  --vignette-feather: 0.5;
+  --vignette-feather-width: 6rem;
+  --vignette-fade-width: 18rem;
+  --vignette-edge: 0.7;                /* corners / right edge */
+  --vignette-ellipse: 34% 62%;         /* clear zone around the character */
+  --vignette-center-y: 46%;
+  --vignette-top: 0.45;                /* tames bright skies */
+  --vignette-band: 0.88;               /* CTA + key-hint band: parchment 10.92, gold 6.97, mist 6.75 over white */
+  --vignette-band-solid: 5rem;
+  --vignette-band-fade: 10rem;
+  --underlay-text-min: 0.85;           /* min accumulated alpha under ANY token text over the world (fog excluded) */
+  --underlay-parchment-min: 0.70;      /* absolute floor, parchment text only (5.68:1 over white) */
+}
+
+/* ==========================================================================
+   HUD EXTENSION (ms-hud, 2026-11-22). ADDITIVE ONLY: nothing above was changed,
+   every token below is new and prefixed --hud-*. ms-character / ms-spawn keep
+   working untouched. Brief: docs/design/brief-ms-hud.md. Handoff: handoff-ms-hud.md.
+
+   Rules specific to the HUD (always on screen, transparent CEF page, software CEF):
+   - Every widget carries its OWN scrim (--hud-scrim, alpha 0.92). Text never
+     sits directly on the world. Worst case = pure-white sky under the scrim:
+     parchment 12.41 | gold 7.92 | mist 7.67 | fog 4.91 (same figures as the D8
+     vignette at 0.92, see CONTRAST LOG).
+   - Only opacity and transform animate. No blur, no backdrop-filter, no
+     box-shadow / width / height transitions. Glows are static.
+   - No permanent animation. Allowed: spinner while saving, toast time bar
+     (transform, only while a toast is visible), critical-health pulse
+     (3 iterations then static).
+   - transitions-polish _root.css is NOT imported (its --duration-fast = 250ms
+     collides with this file's --duration-fast = 150ms). Mapping in the handoff.
+   ========================================================================== */
+:root {
+  /* --- H1. WIDGET SURFACE (own scrim, no blur) --------------------------- */
+  --hud-scrim-rgb: 11 20 28;                    /* night #0B141C */
+  --hud-scrim-alpha: 0.92;                      /* >= 0.92 keeps fog 4.91:1 over a white sky */
+  --hud-scrim: rgb(var(--hud-scrim-rgb) / var(--hud-scrim-alpha));
+  --hud-surface: linear-gradient(180deg, rgb(19 32 43 / 0.94), rgb(16 27 36 / 0.94)); /* ink -> #101B24 over the world, alpha 0.94 (>= 0.92) */
+  --hud-border: rgba(133, 113, 80, 0.75);       /* brass 75%, same as cards */
+  --hud-hairline: rgba(213, 184, 123, 0.16);    /* inner filigree, decorative */
+  --hud-text-shadow: 0 1px 2px rgba(4, 8, 12, 0.9); /* only for text OUTSIDE a widget (edit hint bar) */
+  --hud-radius: var(--radius-md);               /* 4px */
+
+  /* --- H2. LAYOUT, SAFE AREA, SCALE -------------------------------------- */
+  --hud-safe: clamp(1rem, 1.5vw, 2.5rem);       /* margin to the frame edge, never closer */
+  --hud-frame-aspect: 177.78vh;                 /* frame width = min(100vw, 177.78vh) = 16:9 box centred on ultrawide */
+  --hud-grid: 0.5rem;                           /* keyboard move step (8px @16px root) */
+  --hud-grid-snap: 2rem;                        /* drag snap + edit grid dots (32px) */
+  --hud-gap: var(--space-3);                    /* gap between stacked widgets */
+  --hud-pad: var(--space-3) var(--space-4);     /* widget inner padding */
+  --hud-scale-sm: 0.9;                          /* per-widget scale options: 90 / 100 / 120 % (was 0.8; 90 % is the minimum, user decision) */
+  --hud-scale-md: 1;
+  --hud-scale-lg: 1.2;
+  --hud-w-identity: 19rem;                      /* 304px @16 */
+  --hud-w-health: 19rem;
+  --hud-w-clock: 9rem;                          /* min-width of the compact time-only pill (was 13rem with date + season; v1 shows HH:MM only) */
+  --hud-w-money: 13rem;                         /* min-width: the money card grows with the digits (max-content) */
+  --hud-w-toast: 22rem;
+  --hud-toast-max: 4;                           /* visible toasts (documentation: logic lives in JS) */
+  --hud-toast-gap: var(--space-2);
+  --hud-crest: 2.5rem;                          /* house crest in the identity card */
+  --hud-icon: 1.25rem;                          /* inline icon (heart, coin, toast type) */
+
+  /* --- H3. HEALTH -------------------------------------------------------- */
+  /* Thresholds (documentation, applied in JS): low <= 25 %, critical <= 10 %,
+     downed = isNearDeathKneeling, dead = hp 0 and not downed.
+     Colour NEVER carries the state alone: icon shape + text label + fill pattern + threshold ticks. */
+  --hud-health-track: var(--color-bg-inset);    /* #0B141C */
+  --hud-health-ok: var(--color-success);        /* verdant: 10.3:1 on track */
+  --hud-health-low: var(--color-warning);       /* amber: 9.9:1 */
+  --hud-health-critical: var(--color-danger);   /* ember: 7.6:1 */
+  --hud-health-down: var(--color-danger);
+  --hud-health-dead: var(--color-text-muted);   /* fog */
+  --hud-health-trail: rgb(238 232 217 / 0.85);  /* parchment: the chunk that was just lost */
+  --hud-health-h: 0.875rem;                     /* bar height, 14px */
+  --hud-health-tick: rgb(238 232 217 / 0.55);   /* threshold ticks at 25 % and 10 % */
+  --hud-health-hatch-low: repeating-linear-gradient(135deg, transparent 0 5px, rgb(11 20 28 / 0.38) 5px 7px);
+  --hud-health-hatch-critical: repeating-linear-gradient(135deg, transparent 0 3px, rgb(11 20 28 / 0.55) 3px 5px);
+  --hud-health-hatch-down: repeating-linear-gradient(135deg, transparent 0 4px, rgb(240 138 120 / 0.5) 4px 6px);
+
+  /* --- H4. HOUSE ACCENTS (decorative bar only; the house NAME is always text) */
+  --hud-house-gryffindor: #C0574A;
+  --hud-house-hufflepuff: #E2B53E;
+  --hud-house-ravenclaw: #6C93D1;
+  --hud-house-slytherin: #4E9C73;
+  --hud-house-unaffiliated: var(--color-brass);
+
+  /* --- H5. MONEY ---------------------------------------------------------
+     (--hud-season-spring/summer/autumn/winter REMOVED: v1 shows the time only, no date, no season.) */
+  --hud-gain: var(--color-success);             /* always with a "+" sign and an up arrow */
+  --hud-loss: var(--color-danger);              /* always with a "−" sign and a down arrow */
+
+  /* --- H6. TOASTS --------------------------------------------------------- */
+  --hud-toast-info: var(--color-info);
+  --hud-toast-success: var(--color-success);
+  --hud-toast-warning: var(--color-warning);
+  --hud-toast-error: var(--color-danger);
+  /* Auto-dismiss (ms), read by JS. The HUD is not interactive, so the user cannot dismiss:
+     edit mode offers a x2 "long" setting (WCAG 2.2.1). */
+  --hud-toast-ms-info: 5000;
+  --hud-toast-ms-success: 4000;
+  --hud-toast-ms-warning: 7000;
+  --hud-toast-ms-error: 10000;
+  --hud-toast-bar-h: 2px;
+
+  /* --- H7. EDIT MODE ------------------------------------------------------ */
+  --hud-edit-scrim: rgb(6 11 16 / 0.70);        /* 0.70 keeps the gold outline >= 3:1 over a white sky (3.98:1) */
+  --hud-edit-dot: rgba(213, 184, 123, 0.30);    /* grid dots, decorative */
+  --hud-edit-safe: rgba(134, 211, 227, 0.55);   /* safe-area dashed frame, decorative */
+  --hud-edit-outline: var(--color-accent-primary);
+  --hud-edit-outline-selected: var(--color-info);
+  --hud-handle: 2rem;                           /* 32px drag handle (>= 24px; panel buttons use --target-min 44px) */
+  --hud-panel-w: 23rem;
+  --hud-switch-w: 2.75rem;
+  --hud-switch-h: 1.5rem;
+  --hud-seg-h: 2.5rem;                          /* scale segment button, 40px */
+
+  /* --- H8. MOTION (names local to the HUD; values from section 7) ------------
+     transitions-dev recipes are named per component in the handoff. Their blur lane is dropped
+     (software CEF) and every duration is capped at 200ms. */
+  --hud-enter: var(--duration-normal);          /* 200ms: widget / toast enter */
+  --hud-exit: var(--duration-fast);             /* 150ms: exits are quicker than enters */
+  --hud-stagger: 40ms;                          /* per-widget offset on the entry fade (5 widgets = 160ms total) */
+  --hud-rise: 8px;                              /* enter travel (transform only) */
+  --hud-trail-delay: 350ms;                     /* health "falling": a delay, not a duration */
+  --hud-trail-duration: 200ms;
+  --hud-delta-hold: 2400ms;                     /* money delta stays visible, then fades in --hud-exit */
+  --hud-pulse-count: 3;                         /* critical heart: 3 pulses then static */
+  --hud-hidden-hint-ms: 3000;                   /* hidden HUD: the "HUD oculto. Prime {tecla}..." hint shows once, at the moment of hiding (read by JS) */
+}
+
+/* ==========================================================================
+   MENU EXTENSION (ms-menu, 2026-12-02). ADDITIVE ONLY: nothing above was changed,
+   every token below is new and prefixed --menu-*. ms-character / ms-spawn / ms-hud
+   keep working untouched (health colours and house accents are REUSED from --hud-*).
+   Brief: docs/design/brief-ms-menu.md. Handoff: handoff-ms-menu.md.
+
+   Rules specific to the menu (transparent CEF page, software CEF, avatar-preview hole):
+   - The panel is OPAQUE (--menu-panel-bg). It is also the colour of the hole's
+     spread shadow (0 0 0 100vmax), so the two MUST stay the same value.
+     Text therefore never sits over the world: every ratio is computed on ink or
+     ink-raised, not over a white sky.
+   - The scrim around the panel is the panel's OWN outer box-shadow, never a
+     full-page layer, because a page-wide scrim would tint the hole (nothing
+     translucent may sit behind the hole either).
+   - #hole is never animated and never moved while visible; the panel fades with
+     opacity only, the info column rises with transform (see handoff section 6).
+   - No blur, no backdrop-filter. Only opacity and transform animate.
+   ========================================================================== */
+:root {
+  /* --- M1. PANEL ---------------------------------------------------------- */
+  --menu-panel-bg: #13202B;                     /* "ink", flat and opaque: SAME value as the hole spread shadow */
+  --menu-panel-w: min(75rem, 94vw);             /* 1200px @ 1920x1080, fixed in rem so 2560x1440 (root 20px) scales 1.25x */
+  --menu-panel-h: min(47rem, 94vh);             /* 752px @ 1080p; the hole column takes the leftover height */
+  --menu-panel-pad: var(--space-8);             /* 32px */
+  --menu-panel-pad-compact: var(--space-5);     /* applied under max-height 800px */
+  --menu-panel-border: var(--color-brass);      /* 1px, 3.53:1 on ink */
+  --menu-panel-hairline: var(--border-subtle);  /* inner filigree, decorative */
+  --menu-panel-scrim: var(--color-scrim);       /* rgba(6 11 16 / .78) painted as the panel's OUTER 100vmax shadow */
+  --menu-gap: var(--space-8);                   /* gap between info column (left) and hole column (right) */
+
+  /* --- M2. HOLE (avatar preview) ------------------------------------------ */
+  --menu-hole-ratio: 3 / 5;                     /* width / height, stable on every resolution: the whole figure fits */
+  --menu-hole-frame: 3px;                       /* opaque frame over the hole's edge (doc: 2 to 4 px) */
+  --menu-hole-frame-color: #857150;             /* brass */
+  /* The EXACT colours handed to AvatarPreview.create({ backdrop: { color, gradient, match: true } }).
+     Top = color, bottom = gradient. Also painted by the page on amp:hole:cover and as the no-preview placeholder. */
+  --menu-hole-top: #1A2A37;                     /* "ink-raised" */
+  --menu-hole-bottom: #0F1B25;                  /* "night-mid" */
+  --menu-hole-fill: linear-gradient(180deg, #1A2A37 0%, #0F1B25 100%);
+  --menu-hole-margin: 4px;                      /* world.margin: backdrop runs this far past the rect, under the frame */
+
+  /* --- M3. INFO BLOCKS ----------------------------------------------------- */
+  --menu-block-bg: #1A2A37;                     /* "ink-raised" on the ink panel */
+  --menu-block-border: rgba(133, 113, 80, 0.55);
+  --menu-block-pad: var(--space-4) var(--space-5);
+  --menu-block-gap: var(--space-4);             /* between blocks */
+  --menu-label-color: var(--color-text-muted);  /* fog: 4.75:1 on the block */
+  --menu-value-color: var(--color-text-primary);
+  --menu-crest: 3.5rem;                         /* house crest in the character block */
+  --menu-icon: 1.25rem;
+  --menu-skeleton-base: #101B24;                /* skeleton bar on the block */
+  --menu-skeleton-shine: rgba(232, 207, 150, 0.09);
+
+  /* --- M4. ACTION BUTTONS (Mapa, Settings) --------------------------------- */
+  --menu-action-h: 3.5rem;                      /* 56px, well above the 44px target */
+  --menu-action-min-w: 14rem;
+  --menu-action-gap: var(--space-4);
+  --menu-hint-ms: 6000;                         /* how long the post-click hint toast stays (read by JS) */
+  --menu-handoff-timeout-ms: 3000;              /* Loading without answer from the client turns into the failure notice (read by JS) */
+
+  /* --- M5. ROLE CHIPS (icon shape + word, colour only reinforces) ----------- */
+  --menu-role-player: var(--color-text-secondary); /* mist 7.41:1 on the block */
+  --menu-role-moderator: var(--color-info);        /* arcane 8.69 */
+  --menu-role-admin: var(--color-accent-primary);  /* gold 7.66 */
+
+  /* --- M6. MOTION (names local to the menu; values from section 7) ---------- */
+  --menu-enter: var(--duration-normal);         /* 200ms panel fade-in (opacity ONLY: the hole must not move) */
+  --menu-exit: var(--duration-fast);            /* 150ms */
+  --menu-stagger: 40ms;                         /* info blocks, 4 blocks = 160ms */
+  --menu-rise: 8px;                             /* info block enter travel (transform) */
+  --menu-hole-settle-ms: 360;                   /* panel fade 200 + 4 x 40 stagger, rounded: the page reports the hole only after this (read by JS) */
+}
+
+/* Reduced motion: honour the OS setting. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   CONTRAST LOG (WCAG 2.1 AA: 4.5:1 text, 3:1 large text and UI boundaries)
+   --------------------------------------------------------------------------
+   parchment #EEE8D9 on night 15.19 | night-mid 14.27 | ink 13.54 | ink-raised 12.01
+   mist      #B4B9BD on night  9.38 | ink  8.36 | ink-raised 7.42
+   fog       #8A949C on night  6.01 | night-mid 5.65 | ink 5.36 | ink-raised 4.75
+   gold      #D5B87B on night  9.70 | night-mid 9.12 | ink 8.64 | ink-raised 7.67
+   ember     #F08A78 on night  7.61 | ink 6.79 | ink-raised 6.02
+   amber     #E6B65C on ink    8.83
+   verdant   #8FCFA4 on ink    9.16
+   arcane    #86D3E3 on night 11.00 | ink 9.80
+   night #0B141C on gold 9.70 | gold-bright 12.20 | gold-deep 6.92   (primary button)
+   parchment on crimson 6.86 | crimson-bright 5.57 | crimson-deep 9.27 (destructive, CTA)
+   (superseded) parchment on avatar backdrop centre #1F3546 10.38
+   World vignette over a WHITE sky (D8), alpha -> parchment / gold / mist / fog:
+     0.92 -> 12.41 / 7.92 / 7.67 / 4.91     0.88 -> 10.92 / 6.97 / 6.75 / 4.32 x
+     0.85 ->  9.85 / 6.29 / 6.08 / 3.90 x   0.70 ->  5.68 / 3.62 x / 3.51 x
+     gold-bright over 0.88 -> 8.77; ember over 0.92 -> 6.22
+   UI boundaries: brass #857150 on ink 3.53 | night 3.96 | ink-raised 3.13
+   focus ring #F3E3B5 on night 14.56 | ink 12.97
+   Disabled controls use opacity 0.5 (exempt under WCAG 1.4.3) and always
+   keep a text reason nearby.
+
+   HUD (ms-hud) widget scrim 0.92 over a WHITE sky (effective ~#1F272E, worst case):
+     parchment 12.41 | gold 7.92 | mist 7.67 | fog 4.91 | ember 6.22
+     amber ~8.1 | verdant ~8.4 | arcane ~9.0   (computed with the same method, +-0.1)
+   Health fills on the track #0B141C (non-text, needs 3:1): verdant 10.3 | amber 9.9 | ember 7.6
+     track border brass on night 3.96 | threshold ticks parchment .55 over a fill: decorative (the
+     thresholds are also spelled out in the label text)
+   Scale 90 / 100 / 120 %: scale never changes colour, so every ratio above holds. Text size at 90 %:
+     12px eyebrow -> 10.8px, 14px -> 12.6px (legibility to be validated in game; contrast unaffected).
+   Health placeholder (no reading yet): fog #8A949C text and icon over the 0.92 scrim 4.91 worst case.
+   Toast type bar / icon (non-text) on scrim: info 8.98 | success 8.4 | warning 8.1 | error 6.22
+   Edit mode over a WHITE sky, scrim 0.70 (effective ~#505458): gold outline 3.98 | focus #F3E3B5 ~5.9
+     (at 0.55 the gold outline drops to 2.29 and FAILS 1.4.11, hence 0.70)
+   Edit panel / toolbar / hint chip carry their own 0.92 scrim: parchment 12.41, mist 7.67.
+   Colour is never the only carrier: see handoff-ms-hud.md section 9.
+
+   MENU (ms-menu): opaque panel, so no white-sky worst case. Ratios on the panel ink #13202B and on the
+   raised block #1A2A37 (derived from the figures above with the same method, +-0.1):
+     on ink:     parchment 13.54 | mist 8.36 | fog 5.36 | gold 8.64 | gold-bright ~10.9
+     on block:   parchment 12.01 | mist 7.42 | fog 4.75 | gold 7.67 | arcane ~8.7 | verdant ~8.1 | amber ~7.8 | ember 6.02
+     action button (secondary) gold on ink 8.64; hover gold-bright on gold 8% over ink ~8.0; pressed ~8.0
+     error banner: ember on danger-bg over ink ~6.3 | info banner arcane on info-bg over ink ~9.3
+     focus ring #F3E3B5 on ink 12.97 | on block ~11.5
+     UI boundaries: brass #857150 on ink 3.53 (panel border, hole frame, action border); block border brass 55% ~2.1:1
+       is DECORATIVE only (the block is also separated by fill, ink -> raised); every control keeps the full brass border.
+   Hole: no text is ever placed over the hole. Placeholder text (no preview) sits on the hole fill: mist ~7.4 on
+     #1A2A37 and ~8.1 on #0F1B25, fog ~4.75 / ~5.2.
+   Disabled controls: opacity 0.5 (exempt) and the reason is written next to the control (mist 8.36 on ink).
+   ========================================================================== */
+
+/* ==========================================================================
+   TAILWIND v4 MAPPING: paste into resources/ms-character/ui-src/src/index.css
+   (replaces the current @theme; the old names ink/night/parchment/gold/brass/
+   mist/ember are kept so existing classes keep working; ember now means the
+   error text colour #F08A78 and brass is #857150).
+   --------------------------------------------------------------------------
+   @import "tailwindcss";
+
+   @font-face {
+     font-family: "Cinzel";
+     src: url("./assets/fonts/cinzel-latin-wght-normal.woff2") format("woff2");
+     font-weight: 400 900;
+     font-style: normal;
+     font-display: swap;
+   }
+
+   @theme {
+     --color-night: #0B141C;
+     --color-night-mid: #0F1B25;
+     --color-ink: #13202B;
+     --color-ink-raised: #1A2A37;
+     --color-parchment: #EEE8D9;
+     --color-mist: #B4B9BD;
+     --color-fog: #8A949C;
+     --color-gold: #D5B87B;
+     --color-gold-bright: #E8CF96;
+     --color-gold-deep: #B89A5E;
+     --color-brass: #857150;
+     --color-arcane: #86D3E3;
+     --color-focus: #F3E3B5;
+     --color-ember: #F08A78;
+     --color-amber: #E6B65C;
+     --color-verdant: #8FCFA4;
+     --color-crimson: #8E2A22;
+     --color-crimson-bright: #A3342A;
+     --color-crimson-deep: #6E1D19;
+     --color-scrim: rgb(6 11 16 / 0.78);
+
+     --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+     --font-serif: Georgia, "Times New Roman", serif;
+
+     --text-eyebrow: 0.75rem;
+     --text-title: 2rem;
+     --text-display: 2.5rem;
+
+     --radius-engraved: 2px;
+     --radius-card: 4px;
+
+     --shadow-glow-gold: 0 0 0 1px rgb(232 207 150 / 0.55), 0 0 14px rgb(213 184 123 / 0.35);
+     --shadow-glow-arcane: 0 0 0 1px rgb(134 211 227 / 0.6), 0 0 14px rgb(134 211 227 / 0.35);
+     --shadow-panel: 0 16px 32px -12px rgb(4 8 12 / 0.7);
+
+     --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+     --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+     --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+     --animate-shimmer: shimmer 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+     --animate-spin-slow: spin 0.9s linear infinite;
+     --animate-pulse-dot: pulse-dot 1.2s ease-in-out infinite;
+     @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+     @keyframes pulse-dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+   }
+
+   html { font-size: clamp(16px, 0.625vw + 4px, 20px); }
+   html, body, #root { height: 100%; }
+   body { margin: 0; background: transparent; color: var(--color-parchment); font-family: var(--font-serif); }
+   Durations: use Tailwind's duration-150 / duration-200 utilities (never above 200).
+   ========================================================================== */

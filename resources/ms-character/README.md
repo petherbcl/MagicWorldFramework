@@ -1,6 +1,6 @@
 # ms-character
 
-Lobby de personagens do MagicSchoolRP (versão 0.6.1). Depende do [ms-core](../ms-core/README.md) e do [ms-sql](../ms-sql/README.md): o jogador só chega aqui depois de a conta estar aprovada e a chave local verificada.
+Lobby de personagens do MagicSchoolRP (versão 0.7.0). Depende do [ms-core](../ms-core/README.md) e do [ms-sql](../ms-sql/README.md): o jogador só chega aqui depois de a conta estar aprovada e a chave local verificada.
 
 ## Fluxo
 
@@ -56,6 +56,18 @@ O recurso cria a tabela `ms_characters` (índices `ms_characters_user` e `ms_cha
 **Renome na 0.4.0:** a tabela `characters` passou a `ms_characters` (e os índices a `ms_characters_user*`), porque as tabelas de todos os resources partilham agora um só schema e o prefixo `ms_` evita colisões futuras. A BD antiga foi apagada e não há migração nem compatibilidade com os schemas `ms_core`/`ms_character`.
 
 Funciona em **PostgreSQL, MySQL e MariaDB**, conforme o `MS_SQL_URL` do ms-sql (`sql.dialect`). O DDL é uma lista de statements por motor: [schema.postgres.js](server/database/schema.postgres.js) (sem `CREATE SCHEMA`) e [schema.mysql.js](server/database/schema.mysql.js) (MySQL 8.0.19+ e MariaDB 10.6+). No MySQL/MariaDB o "schema" é a base de dados `MS_SQL_SCHEMA`, criada pelo ms-sql; o índice parcial `ms_characters_user_active` passa a um índice simples `(user_id, deleted_at)` e a coluna `state` (JSON) não tem `DEFAULT`, porque o valor é sempre passado no INSERT. O `createTables()` corre sob `sql.withLock("ms-character:schema", ...)` e falha com `MS_CORE_SCHEMA_MISSING` se o schema do ms-core não existir. Os cortes das 24 h do limite de criações e da retenção calculam-se em JS (`Date`), e uma transação escolhida como vítima de deadlock é repetida (até 2 vezes).
+
+### Tempo de jogo (`play_seconds`, 0.7.0)
+
+A coluna `ms_characters.play_seconds` (`INTEGER`/`INT NOT NULL DEFAULT 0`, teto 2 000 000 000) soma os segundos jogados com a personagem. O tempo só conta em `playing`: acumula em memória e grava-se no mesmo `UPDATE` do autosave (e no disconnect), no máximo 900 s por gravação; uma gravação falhada deixa o pendente para a seguinte e um salto do relógio conta no máximo 900 s (para trás, nada). **O tempo parado (AFK) também conta**, porque se mede o tempo ligado com a personagem. `Characters.menuInfo(playerId)` devolve `{ characterId, firstName, lastName, house, year: null, playtime: { totalSeconds, sessionSeconds }, lastSessionAt }` (ou `null` fora de `playing`), sem consultar a base de dados.
+
+**Atualização automática da tabela existente:** o `createTables()` acrescenta a coluna a uma tabela criada antes da 0.7.0, sem perder linhas (as existentes ficam com `0`). No PostgreSQL é o `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` do `schema.postgres.js` (corre em cada arranque, risco aceite por decisão do utilizador; o `createTables()` executa-o à parte e uma recusa não rebenta com um erro cru); no MySQL e MariaDB, que partilham `schema.mysql.js` (o MySQL não tem `IF NOT EXISTS` no `ADD COLUMN`), é um `ALTER` do repositório protegido por uma verificação em `information_schema`, sob o mesmo lock. É só para esta coluna, não há sistema de migrations nem tabela de versões.
+
+Se o utilizador da base de dados não puder fazer `ALTER` (a instrução é recusada, em qualquer dos três motores, e a coluna continua em falta), o `createTables()` falha com `MS_CHARACTER_SCHEMA_OUTDATED` e o log traz o SQL manual, para correres uma vez com `<schema>` = `MS_SQL_SCHEMA` (por exemplo `magic_school_rp`):
+
+- PostgreSQL: `ALTER TABLE <schema>.ms_characters ADD COLUMN IF NOT EXISTS play_seconds INTEGER NOT NULL DEFAULT 0;`
+- MariaDB: `ALTER TABLE <schema>.ms_characters ADD COLUMN IF NOT EXISTS play_seconds INT NOT NULL DEFAULT 0;`
+- MySQL: `ALTER TABLE <schema>.ms_characters ADD COLUMN play_seconds INT NOT NULL DEFAULT 0;`
 
 ### Role da casa (`ms_character_roles`)
 
@@ -116,7 +128,7 @@ Events.on("ms:characterReady", ({ playerId, sessionId, characterId }) => {
 ```
 
 - **Eventos de servidor:** `ms:characterLobby` e `ms:characterReady`.
-- **API (`Characters`):** `isPlaying`, `getSelected`, `list` e `save`. Os tipos estão em [types/characters.d.ts](types/characters.d.ts).
+- **API (`Characters`):** `isPlaying`, `getSelected`, `list`, `save` e `menuInfo` (0.7.0). Os tipos estão em [types/characters.d.ts](types/characters.d.ts).
 - **Eventos de rede:** `ms-character:sync`, `ms-character:create`, `ms-character:select` e `ms-character:delete` (cliente → servidor); `ms-character:state` e `ms-character:notice` (servidor → cliente). O `state` leva, para o dono da conta, o `look` guardado e `lastPlayedAt` de cada personagem.
 - **Página ↔ cliente:** o contrato (`creator:begin`, `creator:schema`, `creator:patch`, `creator:body`, `creator:voice`…) está em [ui-src/src/bridge.js](ui-src/src/bridge.js).
 

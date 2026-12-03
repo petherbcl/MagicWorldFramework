@@ -2,6 +2,7 @@
 const { check, clone, publicId, CharacterError } = require("./validation");
 const MAX_SAVE_FAILURES = 3;
 const COORDINATE_BOUND = 1e7;     // centimetres, same bound as ms-spawn's configuration (SEC-05)
+const MAX_ACCRUE_SECONDS = 900;   // most one accrual (and one save) may add: also the largest clock jump that counts
 const SPAWN_WATCH_GRACE_MS = 5000; // a request younger than this is never judged lost (the answer may still be in flight)
 const errorCode = error => error?.code || error?.name || "UNKNOWN";
 
@@ -54,15 +55,33 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     throw error;
   }
   function throttle(l) { check(clock() - l.lastActionAt >= 750, "RATE_LIMITED"); l.lastActionAt = clock(); }
+  // Play time (plan 3.4). Synchronous, called at the instant of the state snapshot. Only while playing and still this lobby
+  // (the ms-core session is deliberately not required: a disconnect or stop must still count the time actually played).
+  // A clock going backwards counts nothing; a jump above 900 s counts 900 s and drops the rest (the clock is reset to now).
+  function accrue(l) {
+    if (l.status !== "playing" || lobbies.get(l.playerId) !== l) return;
+    const now = clock(), delta = Math.floor((now - l.playClockAt) / 1000);
+    if (delta < 0) { l.playClockAt = now; return; }
+    if (delta === 0) return;
+    if (delta > MAX_ACCRUE_SECONDS) {
+      if (!l.clockJumpLogged) { l.clockJumpLogged = true; logger.error("[ms-character] PLAY_CLOCK_JUMP_CAPPED"); }
+      l.playClockAt = now; l.pendingPlay += MAX_ACCRUE_SECONDS; l.sessionSeconds += MAX_ACCRUE_SECONDS; return;
+    }
+    l.playClockAt += delta * 1000; l.pendingPlay += delta; l.sessionSeconds += delta; // the sub-second remainder stays for next time
+  }
   function save(l) {
     if (l.status !== "playing" || !l.character) return Promise.resolve(false);
     // Snapshot synchronously while a disconnect handle is still valid.
     let state;
-    try { state = game.capture(l.player, clone(l.character.state)); }
+    try { accrue(l); state = game.capture(l.player, clone(l.character.state)); }
     catch (error) { return Promise.reject(error); }
     const task = l.saveChain.catch(() => {}).then(async () => {
       const roles = l.character.roles || []; // the save returns the row only: the roles stay in memory
-      l.character = { ...(await repository.save(l.character.characterId, l.userId, l.character.version, state)), roles };
+      // Taken when the save actually runs (saves are chained), so a still-pending earlier save is never counted twice.
+      const add = Math.min(l.pendingPlay, MAX_ACCRUE_SECONDS);
+      const row = await repository.save(l.character.characterId, l.userId, l.character.version, state, add);
+      l.pendingPlay -= add; // only after success: a failed save leaves everything pending for the next attempt
+      l.character = { ...row, roles };
       return true;
     });
     l.saveChain = task; return task;
@@ -147,6 +166,8 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
       }
       await game.apply(l.player, clone(character), () => valid(l) && l.status === "applying", l.token, destination || undefined); ensure(l);
       game.release(l.player, l); l.status = "playing";
+      // Counters start here, before touch: previousPlayedAt is the last session as read by repository.get (touch not yet run).
+      l.playClockAt = clock(); l.pendingPlay = 0; l.sessionSeconds = 0; l.previousPlayedAt = character.lastPlayedAt || null;
       await repository.touch(character.characterId, l.userId); ensure(l);
       await save(l); ensure(l); send(l);
       // Tell ms-core the player enters the game with this character: it re-checks the account and keeps the player in memory.
@@ -199,11 +220,22 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     return true;
   }
   const api = Object.freeze({
-    version: "0.6.1",
+    version: "0.7.0",
     isPlaying: id => { const l = lobbies.get(id); return Boolean(l && valid(l) && l.status === "playing"); },
     getSelected: id => { const l = lobbies.get(id); return l && valid(l) && l.status === "playing" ? clone(l.character) : null; },
     list: async id => { const l = lobbyOf(id); return (await repository.list(l.userId)).map(summary); },
     save: async id => save(lobbyOf(id)),
+    // Read-only, synchronous, no database: a fresh object with the 4.3 keys only. The live part (time since the last
+    // accrual, at most 900 s) is added without touching any counter.
+    menuInfo: id => {
+      const l = lobbies.get(id);
+      if (!l || !valid(l) || l.status !== "playing" || !l.character) return null;
+      const live = Math.max(0, Math.min(MAX_ACCRUE_SECONDS, Math.floor((clock() - l.playClockAt) / 1000)));
+      const { characterId, firstName, lastName, house } = l.character;
+      return { characterId, firstName, lastName, house, year: null,
+        playtime: { totalSeconds: Math.min((l.character.playSeconds || 0) + l.pendingPlay + live, 2000000000), sessionSeconds: l.sessionSeconds + live },
+        lastSessionAt: l.previousPlayedAt || null };
+    },
   });
   return { api, open, create, delete: remove, select, saveAll, watchSpawn,
     guard(id) { const l = lobbies.get(id); return () => Boolean(l && lobbies.get(id) === l); },

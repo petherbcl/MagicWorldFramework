@@ -1,4 +1,4 @@
-/** ms-core 0.8.1 server-only API. BIGINT public IDs use decimal strings for precision. */
+/** ms-core 0.9.0 server-only API. BIGINT public IDs use decimal strings for precision. */
 export type PublicId = string;
 export type SessionStatus = "connecting" | "identifying" | "registering" | "awaitingCredentialStorage" |
   "checkingAccess" | "awaitingApproval" | "waitingForWorld" | "ready" | "closed";
@@ -18,8 +18,26 @@ export interface GamePlayer { playerId: number; userId: PublicId; sessionId: Pub
 export type PlayerLeftGame = GamePlayer & { reason: string };
 /** ms:playerReady payload: approved account, verified key, world loaded, quarantine released. */
 export interface PlayerReady { playerId: number; sessionId: PublicId; userId: PublicId; }
+/** Native game menu entries the custom ESC menu can hand over to. */
+export type MenuAction = "map" | "settings";
+/** Why a custom menu closed. The server emits exactly one `ms:menuClosed` per `ms:menuOpened`. */
+export type MenuCloseReason = "USER" | "ACTION" | "PAGE_FAILED" | "CLIENT_ERROR" | "WORLD_CHANGED" | "SESSION_ENDED" | "SESSION_LOST" | "TIMEOUT" | "STOPPED";
+/** ms:menuOpened payload (only with `MS_CUSTOM_MENU` on). Consumers re-check playerId + sessionId. */
+export interface MenuOpened { playerId: number; sessionId: PublicId; userId: PublicId; characterId: PublicId; }
+/**
+ * ms:menuClosed payload. `action` is set only with reason `ACTION`.
+ * `reason` (except SESSION_ENDED, SESSION_LOST, TIMEOUT, STOPPED) and `action` are reported by the client: UX information,
+ * never authorisation.
+ */
+export interface MenuClosed extends MenuOpened { reason: MenuCloseReason; action: MenuAction | null; }
 export interface Core {
   readonly version: string;
+  readonly Menu: {
+    /** The validated `MS_CUSTOM_MENU` flag. */
+    readonly enabled: boolean;
+    /** True from the moment the server accepted the opening until it closed; false with the flag off, no session or an invalid id. Never throws. */
+    isOpen(playerId: number): boolean;
+  };
   readonly Users: {
     get(playerId: number): Session | null;
     getOnlineById(userId: PublicId): Session | null;

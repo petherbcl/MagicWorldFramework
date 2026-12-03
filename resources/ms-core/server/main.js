@@ -5,6 +5,7 @@ const { createCore } = require("./core");
 const { createGameAdapter } = require("./game");
 const { CoreError } = require("./validation");
 const { createSemaphore } = require("./semaphore");
+const { createBucket } = require("./bucket");
 let core, repository, game, config, tickTimer, ready = false;
 const calls = new Map();
 const STARTUP_DB_WAIT_MS = 10000;
@@ -58,7 +59,7 @@ Events.on("playerConnect", player => {
 });
 Events.on("loadingFinished", player => { if (open() && core.api.Users.get(player.id)) safe(player, () => core.loaded(player.id)); });
 Events.on("playerDisconnect", player => {
-  calls.delete(player.id); if (core) core.disconnect(player.id).catch(() => console.error("[ms-core] disconnect persistence failed"));
+  calls.delete(player.id); menuBuckets.delete(player.id); menuClosedBuckets.delete(player.id); menuDrops.delete(player.id); if (core) core.disconnect(player.id).catch(() => console.error("[ms-core] disconnect persistence failed"));
 });
 Events.onClient("ms-core:sync", player => {
   if (!open() || !core.api.Users.get(player.id)) return;
@@ -67,6 +68,58 @@ Events.onClient("ms-core:sync", player => {
 });
 Events.onClient("ms-core:register", (player, input) => { if (open()) safe(player, () => core.register(player.id, input)); });
 Events.onClient("ms-core:credentialStored", (player, input) => { if (open()) safe(player, () => core.credentialStored(player.id, input)); });
+// Custom ESC menu glue (plan TASK-05). Only queueing, ingress and lazy providers live here; the rules are in menu.js.
+// Optional providers are resolved on every call so an `ensure ms-character|ms-hud` never leaves a stale export.
+const optionalApi = (resource, name) => { try { return Exports.get(resource, name) || null; } catch { return null; } };
+const world = { read: () => ({ hour: World.hour, minute: World.minute }) };
+const menuProviders = Object.freeze({
+  character: playerId => optionalApi("ms-character", "Characters")?.menuInfo?.(playerId),
+  money: (playerId, context) => optionalApi("ms-hud", "Hud")?.getMoney?.(playerId, context),
+  clock: () => {
+    const { hour, minute } = world.read();
+    return Number.isFinite(hour) && Number.isFinite(minute) ? { h: Math.floor(hour), m: Math.floor(minute) } : null;
+  },
+  notify: (playerId, input, context) => optionalApi("ms-hud", "Hud")?.notify?.(playerId, input, context),
+});
+const menuBuckets = new Map();
+// `closed` has its own bucket: a burst of open/action must never cost the client the event that clears the server-side
+// menu (a stuck record would hide the HUD until the 10 min TIMEOUT). Still bounded against floods. menuDrops counts
+// discarded events per player in memory only (diagnostics, never logged per event).
+const menuClosedBuckets = new Map();
+const menuDrops = new Map();
+let menuTimer;
+const isPlainObject = value => value !== null && typeof value === "object" && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+const hasExactKeys = (value, required, optional = []) => isPlainObject(value) && Object.keys(value).every(key => required.includes(key) || optional.includes(key))
+  && required.every(key => Object.prototype.hasOwnProperty.call(value, key));
+const menuShapes = Object.freeze({
+  open: value => hasExactKeys(value, []),
+  action: value => hasExactKeys(value, ["id"], ["keyLabel"]) && (value.id === "map" || value.id === "settings")
+    && (value.keyLabel === undefined || (typeof value.keyLabel === "string" && value.keyLabel.length <= 64)),
+  closed: value => hasExactKeys(value, ["reason"]) && ["USER", "ACTION", "PAGE_FAILED", "CLIENT_ERROR", "WORLD_CHANGED"].includes(value.reason),
+});
+// Per-player token bucket first (a flood of malformed payloads costs tokens too), then the exact shape; never throws.
+function menuIngress(kind, player, payload, handle) {
+  try {
+    if (!open() || core.api.Menu.enabled !== true) return;
+    const buckets = kind === "closed" ? menuClosedBuckets : menuBuckets;
+    let bucket = buckets.get(player.id);
+    if (!bucket) {
+      bucket = kind === "closed" ? createBucket({ burst: config.menu.closedBurst, refillMs: config.menu.closedRefillMs, now: Date.now })
+        : createBucket({ burst: config.menu.ingressBurst, refillMs: config.menu.ingressRefillMs, now: Date.now });
+      buckets.set(player.id, bucket);
+    }
+    if (!bucket.take()) { menuDrops.set(player.id, (menuDrops.get(player.id) ?? 0) + 1); return; }
+    if (!menuShapes[kind](payload)) return;
+    handle();
+  } catch { console.error("[ms-core] menu ingress failed"); }
+}
+Events.onClient("ms-core:menu:open", (player, payload) => menuIngress("open", player, payload, () => {
+  const result = core.menuRequest(player.id);
+  // menu.js answers the client when it knows the session; with none it cannot, so the denial is sent from here.
+  if (result && result.ok === false && !core.api.Users.get(player.id)) player.emit("ms-core:menu:denied", JSON.stringify({ reason: result.reason === "RATE_LIMITED" ? "RATE_LIMITED" : "NOT_AVAILABLE" }));
+}));
+Events.onClient("ms-core:menu:action", (player, payload) => menuIngress("action", player, payload, () => core.menuAction(player.id, payload)));
+Events.onClient("ms-core:menu:closed", (player, payload) => menuIngress("closed", player, payload, () => core.menuClosed(player.id, payload)));
 Events.on("chatCommand", (player, message, command) => { if (open() && ["id", "registo"].includes(command)) safe(player, () => core.sync(player.id)); });
 Events.on("resourceStart", async name => {
   if (name !== "ms-core") return;
@@ -79,20 +132,26 @@ Events.on("resourceStart", async name => {
       console.error("[ms-core] ms-sql has no database configured (set MS_SQL_URL in resources/ms-sql/.env); admissions remain closed"); return;
     }
     repository = new Repository(sqlApi); await repository.createTables(); await repository.endAbandonedSessions(config.serverKey);
-    game = createGameAdapter(config); core = createCore({ repository, config, game, databaseReady: () => sqlApi()?.isReady() === true, emit: (event, payload) => Events.emit(event, payload) });
+    game = createGameAdapter(config); core = createCore({ repository, config, game, databaseReady: () => sqlApi()?.isReady() === true, emit: (event, payload) => Events.emit(event, payload), menu: { providers: menuProviders } });
     if (!Exports.register("Core", core.api)) throw new Error("EXPORT_REGISTRATION_FAILED");
     admissions = null; ready = true;
+    // Flag off: no timer exists at all.
+    if (menuTimer) clearInterval(menuTimer);
+    menuTimer = null;
+    if (config.customMenu === true) { menuTimer = setInterval(() => { try { core.menuTick(); } catch { console.error("[ms-core] menu refresh failed"); } }, config.menu.refreshMs); menuTimer.unref?.(); }
     tickTimer = setInterval(() => core.tick().catch(() => console.error("[ms-core] access polling failed")), config.accessPollMs);
     for (const player of PlayerManager.getAll()) core.attach(player, Boolean(player.location()))
       .catch(error => console.error("[ms-core] session start failed: " + (error.code || error.name)));
     console.log("[ms-core] database ready (" + sqlApi().dialect + "); numeric registration IDs and external allowlist enabled");
   } catch (error) {
-    ready = false; if (core) await core.stop();
+    ready = false; if (menuTimer) { clearInterval(menuTimer); menuTimer = null; } if (core) await core.stop();
     console.error("[ms-core] startup failed: " + (error.code || error.name)); throw new Error("MS_CORE_STARTUP_FAILED");
   }
 });
 Events.on("resourceStop", async name => {
   if (name !== "ms-core") return;
   ready = false; if (tickTimer) clearInterval(tickTimer);
+  if (menuTimer) { clearInterval(menuTimer); menuTimer = null; }
+  menuBuckets.clear(); menuClosedBuckets.clear(); menuDrops.clear();
   if (core) await core.stop();
 });

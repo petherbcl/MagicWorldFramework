@@ -1,6 +1,6 @@
 {
   "name": "ms-core",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "description": "MagicSchoolRP accounts, numeric registration IDs and external allowlist",
   "engines": {
@@ -8,7 +8,9 @@
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.test.js",
-    "admin": "node tools/admin.js"
+    "admin": "node tools/admin.js",
+    "build:menu": "npm --prefix menu-ui-src run build",
+    "dev:menu": "npm --prefix menu-ui-src run dev"
   },
   "mafiahub": {
     "serverScripts": [
@@ -20,7 +22,8 @@
     "files": [
       "client/ui/index.html",
       "client/ui/app.js",
-      "client/ui/style.css"
+      "client/ui/style.css",
+      "client/menu/**"
     ],
     "exports": [
       "Core"

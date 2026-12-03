@@ -1,10 +1,27 @@
 "use strict";
 const { schemaFor } = require("./schema");
-const { check, json, characterInput, lookInput, publicId, houseRole } = require("../validation");
+const { CharacterError, check, json, characterInput, lookInput, publicId, houseRole } = require("../validation");
 
 const SCHEMA_LOCK = "ms-character:schema";
 const MAX_DEADLOCK_RETRIES = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_PLAY_SECONDS = 2000000000; // ceiling of play_seconds (fits INTEGER / INT)
+const MAX_ADD_SECONDS = 900; // most one save may add
+// Tables created before play_seconds existed are upgraded in place. PostgreSQL keeps its ALTER in schema.postgres.js (ADD
+// COLUMN IF NOT EXISTS), but createTables() runs that one statement apart, so a refused ALTER ends in
+// MS_CHARACTER_SCHEMA_OUTDATED like on MySQL. MySQL has no IF NOT EXISTS for ADD COLUMN, so the MySQL/MariaDB family does it
+// here, guarded by an information_schema check and run under the same lock. Unqualified: the connection is bound to MS_SQL_SCHEMA.
+const SCHEMA_ALTER = /^\s*ALTER\s+TABLE\s+ms_characters\s+ADD\s+COLUMN/i;
+const UPGRADE_SQL = Object.freeze({
+  mariadb: "ALTER TABLE ms_characters ADD COLUMN IF NOT EXISTS play_seconds INT NOT NULL DEFAULT 0",
+  mysql: "ALTER TABLE ms_characters ADD COLUMN play_seconds INT NOT NULL DEFAULT 0",
+});
+// Manual SQL, logged only if the automatic upgrade could not add the column (for example the database user cannot ALTER).
+const OUTDATED_SQL = Object.freeze({
+  postgres: "ALTER TABLE <schema>.ms_characters ADD COLUMN IF NOT EXISTS play_seconds INTEGER NOT NULL DEFAULT 0;",
+  mariadb: "ALTER TABLE <schema>.ms_characters ADD COLUMN IF NOT EXISTS play_seconds INT NOT NULL DEFAULT 0;",
+  mysql: "ALTER TABLE <schema>.ms_characters ADD COLUMN play_seconds INT NOT NULL DEFAULT 0;",
+});
 // CURRENT_TIMESTAMP(3) is valid on PostgreSQL, MySQL and MariaDB and matches the DATETIME(3) columns.
 const NOW = "CURRENT_TIMESTAMP(3)";
 
@@ -13,7 +30,7 @@ const NOW = "CURRENT_TIMESTAMP(3)";
 // `clock` only computes the cutoffs of the 24 h creation cap and of the retention purge (passed as Date
 // parameters); every stored timestamp comes from the database clock.
 class Repository {
-  constructor(sql, { clock = Date.now } = {}) { this.source = sql; this.clock = clock; }
+  constructor(sql, { clock = Date.now, logger = console } = {}) { this.source = sql; this.clock = clock; this.logger = logger; }
   get sql() {
     const sql = typeof this.source === "function" ? this.source() : this.source;
     // While ms-sql is stopped the runtime has removed its export: fail with a coded error, not a TypeError.
@@ -39,12 +56,29 @@ class Repository {
       check(await db.single(`SELECT 1 AS present FROM information_schema.tables WHERE table_schema=${current} AND table_name='ms_users'`), "MS_CORE_SCHEMA_MISSING");
       // ms-core owns the character roles table; the house role of every character is saved there.
       check(await db.single(`SELECT 1 AS present FROM information_schema.tables WHERE table_schema=${current} AND table_name='ms_character_roles'`), "MS_CORE_SCHEMA_MISSING");
-      for (const statement of statements) await db.query(statement);
+      // The play_seconds ALTER may be refused (no privilege): its failure is judged below by the column check, not here.
+      for (const statement of statements) {
+        if (!SCHEMA_ALTER.test(statement)) { await db.query(statement); continue; }
+        try { await db.query(statement); } catch { /* verified below; the driver message is never logged */ }
+      }
+      const hasColumn = () => db.single(`SELECT 1 AS present FROM information_schema.columns WHERE table_schema=${current} AND table_name='ms_characters' AND column_name='play_seconds'`);
+      // CREATE TABLE IF NOT EXISTS never alters an existing table: add play_seconds to a pre-0.7.0 table (MySQL family only,
+      // PostgreSQL already ran its ALTER above).
+      if (!await hasColumn() && this.sql.dialect !== "postgres") {
+        try { await db.query(UPGRADE_SQL[this.sql.dialect] ?? UPGRADE_SQL.mysql); } catch { /* verified below */ }
+      }
+      // Fail closed and readable if the column is still missing (for example no ALTER privilege).
+      if (!await hasColumn()) {
+        const manual = OUTDATED_SQL[this.sql.dialect] ?? OUTDATED_SQL.mysql;
+        this.logger.error?.(`[ms-character] ms_characters has no play_seconds column and it could not be added. Run once (replace <schema> with MS_SQL_SCHEMA): ${manual}`);
+        throw new CharacterError("MS_CHARACTER_SCHEMA_OUTDATED");
+      }
     });
   }
   map(row, roles = []) {
     return row ? { roles, characterId: String(row.id), userId: String(row.user_id), firstName: row.first_name, lastName: row.last_name,
-      house: row.house, state: row.state, version: row.version, lastPlayedAt: row.last_played_at ? row.last_played_at.toISOString() : null } : null;
+      house: row.house, state: row.state, version: row.version, lastPlayedAt: row.last_played_at ? row.last_played_at.toISOString() : null,
+      playSeconds: Number(row.play_seconds ?? 0) } : null;
   }
   // Soft-deleted characters are hidden unless explicitly requested (no current caller does).
   async get(id, { includeDeleted = false } = {}) {
@@ -101,11 +135,14 @@ class Repository {
   async touch(id, userId) {
     await this.sql.update(`UPDATE ms_characters SET last_played_at=${NOW} WHERE id=? AND user_id=? AND deleted_at IS NULL`, [publicId(id), publicId(userId)]);
   }
-  async save(id, userId, expectedVersion, state) {
+  // `addSeconds` (integer 0..900) is added to play_seconds in the same UPDATE, capped at 2000000000. Validated
+  // before any database work; a revision conflict changes nothing.
+  async save(id, userId, expectedVersion, state, addSeconds = 0) {
+    check(Number.isSafeInteger(addSeconds) && addSeconds >= 0 && addSeconds <= MAX_ADD_SECONDS, "INVALID_PLAY_SECONDS");
     const characterId = publicId(id), encoded = json(state, 2 * 1024 * 1024);
     return this.transaction(async db => {
-      const changed = await db.update(`UPDATE ms_characters SET state=?,version=version+1,updated_at=${NOW}
-        WHERE id=? AND user_id=? AND version=? AND deleted_at IS NULL`, [encoded, characterId, publicId(userId), expectedVersion]);
+      const changed = await db.update(`UPDATE ms_characters SET state=?,version=version+1,play_seconds=LEAST(play_seconds+?,?),updated_at=${NOW}
+        WHERE id=? AND user_id=? AND version=? AND deleted_at IS NULL`, [encoded, addSeconds, MAX_PLAY_SECONDS, characterId, publicId(userId), expectedVersion]);
       check(changed === 1, "REVISION_CONFLICT");
       return this.map(await db.single("SELECT * FROM ms_characters WHERE id=?", [characterId]));
     });

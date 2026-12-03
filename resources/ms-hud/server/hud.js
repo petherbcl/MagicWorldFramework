@@ -5,7 +5,7 @@ const layoutLib = require("./layout");
 const { createBucket } = require("./bucket");
 const { HudError, HOUSES, check, publicId, notifyInput, moneyInput, widgetInput, ownerInput, playerIdInput, HIDEABLE_WIDGETS } = require("./validation");
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const CLOSE_REASONS = Object.freeze(["SESSION_ENDED", "SESSION_LOST", "STOPPED", "PAGE_TIMEOUT", "CLIENT_FAILED", "INTERNAL_ERROR"]);
 const FAILED_STAGES = Object.freeze(["page", "native", "client"]);
 const SAVE_GAP_MS = 1000; // at most one save per second per player (plan 4.3)
@@ -348,6 +348,15 @@ function createHud({ config, repository, core, characters, world, game, emit = (
     return { ok: true };
   });
 
+  // Last amount given to setMoney for the live session (null when none or hidden). Read-only: no economy table behind it.
+  const getMoney = safeApi((playerId, options) => {
+    playerIdInput(playerId);
+    if (!running) return { ok: false, code: "NOT_READY" };
+    const found = target(playerId, options);
+    if (!found.s) return { ok: false, code: found.code };
+    return { ok: true, amount: found.s.money };
+  });
+
   const setWidgetHidden = safeApi((playerId, widget, owner, hidden, options) => {
     playerIdInput(playerId);
     if (!running) return { ok: false, code: "NOT_READY" };
@@ -437,7 +446,7 @@ function createHud({ config, repository, core, characters, world, game, emit = (
     if (now - lastSlowAt >= SLOW_STEP_MS) { lastSlowAt = now; slowStep(); }
   }
 
-  const api = Object.freeze({ version: VERSION, isReady, notify, setMoney, setWidgetHidden, setHidden });
+  const api = Object.freeze({ version: VERSION, isReady, notify, setMoney, getMoney, setWidgetHidden, setHidden });
   return { api, open, opened, save, failed, sessionEnded, disconnect, stop, tick, has: playerId => sessions.has(playerId) };
 }
 

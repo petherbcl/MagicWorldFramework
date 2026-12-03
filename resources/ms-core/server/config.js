@@ -70,7 +70,9 @@ function density(env, key, fallback) {
   if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`Invalid ${key}`);
   return value;
 }
+const MENU = Object.freeze({ openMinIntervalMs: 300, ingressBurst: 6, ingressRefillMs: 500, closedBurst: 4, closedRefillMs: 500, refreshMs: 1000, maxOpenMs: 600000, hintDelayMs: 700, hintDurationMs: 6000 });
 function loadConfig(env = process.env, options = {}) {
+  const usesProcessEnv = env === process.env;
   // Explicit test environments stay isolated unless a file is requested.
   const envFile = options.envFile !== undefined ? options.envFile :
     env === process.env ? path.resolve(__dirname, "../.env") : null;
@@ -88,10 +90,21 @@ function loadConfig(env = process.env, options = {}) {
   // "," means AND, "|" means OR within a group: "discordId,steamId|epicId" = Discord AND (Steam OR Epic).
   // Parsed into groups; each group needs at least one of its identifiers.
   const requiredIdentifiers = Object.freeze(parseRequired(env.MS_REQUIRED_IDENTIFIERS));
+  const customMenu = boolean(env, "MS_CUSTOM_MENU", true);
+  const disabledGameMenus = parseGameMenus(env.MS_DISABLED_GAME_MENUS === undefined ? "" : env.MS_DISABLED_GAME_MENUS);
+  // The custom menu wins over a disabled native pause menu (plan P1, Q1): warn by code, never block startup.
+  // Explicit test environments stay silent unless a logger is supplied.
+  const logger = options.logger !== undefined ? options.logger : usesProcessEnv ? console : null;
+  if (customMenu && disabledGameMenus.includes("pauseMenu") && logger && typeof logger.warn === "function") {
+    logger.warn("[ms-core] MENU_PAUSE_MENU_CONFLICT: MS_CUSTOM_MENU=true with pauseMenu in MS_DISABLED_GAME_MENUS; the custom menu stays enabled and Map/Settings are disabled");
+  }
   return Object.freeze({
     // No database settings here: the connection belongs to ms-sql (resources/ms-sql/.env).
     serverKey, formUrl, requiredIdentifiers,
-    disabledGameMenus: parseGameMenus(env.MS_DISABLED_GAME_MENUS === undefined ? "" : env.MS_DISABLED_GAME_MENUS),
+    disabledGameMenus,
+    // Custom ESC menu (ms-core 0.9.0). false behaves like 0.8.1.
+    customMenu,
+    menu: MENU,
     // Ambient NPC crowd (students, townsfolk, seat fillers), applied by each client once the session starts.
     population: Object.freeze({ ambient: boolean(env, "MS_AMBIENT_POPULATION", true), density: density(env, "MS_POPULATION_DENSITY", 1) }),
     lockedMenuPages: parseMenuPages(env.MS_LOCKED_MENU_PAGES === undefined ? DEFAULT_LOCKED_MENU_PAGES : env.MS_LOCKED_MENU_PAGES),

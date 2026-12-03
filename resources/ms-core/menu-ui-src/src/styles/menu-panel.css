@@ -1,0 +1,143 @@
+/* ==========================================================================
+   ms-menu panel, header, body, avatar hole and footer shell (STORY-06.04).
+   Translated from docs/design/mockups/menu.css (reference CSS); consumes the --menu-* tokens.
+
+   AVATAR PREVIEW HOLE: the panel itself has NO background. The whole fill of the panel comes from #hole's spread
+   shadow (0 0 0 100vmax, clipped by the panel's overflow:hidden). A background on the panel would sit behind the hole
+   and make it opaque, which the game cannot draw through. Never animate box-shadow, width, height, top or left.
+
+   Motion attribution: the entry/exit (07-panel-reveal, 18-texts-reveal) motions are adapted from transitions.dev
+   recipes (blur lane dropped for software CEF, durations capped at 200ms). Keep this credit in any code derived from them.
+   ========================================================================== */
+
+/* ---------- stage + panel ---------- */
+.menu-stage {
+  position: fixed; inset: 0; z-index: 1;
+  display: grid; place-items: center;
+  /* The page captures the mouse while the menu is open; clicking outside the panel does NOTHING (no accidental close). */
+}
+.menu-panel {
+  --menu-header-h: 4.5rem;
+  --menu-footer-h: 5rem;
+  /* Deterministic hole size: panel height minus the 2px border, the padding, the header, the footer and the body's top
+     padding (--space-4). No percentage-height chain. 518 x 311 px at 1920x1080. */
+  --hole-h: calc(var(--menu-panel-h) - 2px - 2 * var(--menu-panel-pad) - var(--menu-header-h) - var(--menu-footer-h) - var(--space-4));
+  --hole-w: calc(var(--hole-h) * 3 / 5);
+
+  position: relative; isolation: isolate; overflow: hidden;
+  display: grid; grid-template-rows: var(--menu-header-h) minmax(0, 1fr) var(--menu-footer-h);
+  box-sizing: border-box;
+  width: var(--menu-panel-w); height: var(--menu-panel-h);
+  padding: var(--menu-panel-pad);
+  border: 1px solid var(--menu-panel-border); border-radius: var(--radius-md);
+  /* Dim the world around the panel WITHOUT a page-wide layer (it would tint the hole). Outer shadows never paint under the box. */
+  box-shadow: 0 0 0 100vmax var(--menu-panel-scrim);
+  animation: menu-fade var(--menu-enter) var(--ease-smooth-out) backwards; /* opacity only: the hole must not move */
+}
+/* Content above the hole's fill shadow (doc pattern). .menu-body (which CONTAINS the hole) is excluded on purpose: it must NOT
+   create a stacking context, otherwise the hole's 100vmax fill would paint over the header and footer. */
+.menu-panel > :not(.menu-body) { position: relative; z-index: 1; }
+.menu-panel::before { /* inner filigree line, decorative; sits under content, above the fill */
+  content: ""; position: absolute; inset: 4px; z-index: 1; pointer-events: none;
+  border: 1px solid var(--menu-panel-hairline); border-radius: 2px;
+}
+.menu-stage.is-closing .menu-panel { animation: menu-fade-out var(--menu-exit) var(--ease-smooth-in) forwards; }
+
+@keyframes menu-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes menu-fade-out { to { opacity: 0; } }
+@keyframes menu-rise { from { opacity: 0; transform: translateY(var(--menu-rise)); } to { opacity: 1; transform: none; } }
+
+@media (max-height: 800px) {
+  .menu-panel { --menu-panel-pad: var(--menu-panel-pad-compact); --menu-header-h: 4rem; --menu-footer-h: 4.5rem; }
+}
+
+/* ---------- header ---------- */
+.menu-header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4);
+  padding-left: var(--space-12);
+}
+.menu-header__corner {
+  position: absolute; left: 0; top: 0; width: 3rem; height: 3rem;
+  background: url(../assets/frame-corner.svg) center / contain no-repeat;
+}
+.menu-header::after { /* brass rule with gold centre, decorative */
+  content: ""; position: absolute; left: 0; right: 0; bottom: var(--space-2); height: 1px;
+  background: linear-gradient(90deg, var(--color-brass), var(--color-accent-primary) 30%, var(--color-brass));
+  opacity: 0.8;
+}
+.menu-title {
+  margin: var(--space-2) 0 0;
+  font: var(--font-weight-semibold) var(--font-size-3xl) / var(--line-height-tight) var(--font-family-display);
+  letter-spacing: var(--letter-spacing-title); text-transform: uppercase; color: var(--color-text-accent);
+}
+.menu-title:focus { outline: none; } /* programmatic focus target on open (not keyboard-operable) */
+
+.menu-close {
+  position: relative; flex: none; width: var(--target-min); height: var(--target-min); padding: 0;
+  display: grid; place-items: center; cursor: pointer;
+  background: transparent; border: 1px solid var(--color-brass); border-radius: var(--radius-sm);
+  color: var(--color-accent-primary);
+  transition: transform var(--duration-fast) var(--ease-smooth), color var(--duration-fast) var(--ease-smooth),
+    border-color var(--duration-fast) var(--ease-smooth), background-color var(--duration-fast) var(--ease-smooth);
+}
+.menu-close svg { width: 1.25rem; height: 1.25rem; }
+.menu-close:hover { border-color: var(--color-accent-primary); color: var(--color-accent-primary-hover); background: rgba(213, 184, 123, 0.08); transform: translateY(var(--hover-lift)); }
+.menu-close:active { background: rgba(213, 184, 123, 0.14); transform: scale(var(--press-scale)); }
+.menu-close:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+/* ---------- body: info column (left) + hole column (right) ---------- */
+.menu-body {
+  /* Info column on the LEFT, hole column on the RIGHT (the local player's body renders on the left of the screen and would
+     cover the preview). DOM order = visual order: .menu-info first, #hole second. No `order` in CSS. */
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--hole-w); gap: var(--menu-gap);
+  min-height: 0; padding-top: var(--space-4);
+}
+
+/* THE hole. Transparent. Never animate, never transform, never overlay. */
+#hole {
+  position: relative; z-index: 0; /* above nothing, below content; the 100vmax shadow fills the panel */
+  align-self: start;
+  width: var(--hole-w); height: var(--hole-h);
+  background: var(--menu-hole-cover, transparent); /* amp:hole:cover writes --menu-hole-cover through the CSSOM */
+  box-shadow:
+    inset 0 0 0 var(--menu-hole-frame) var(--menu-hole-frame-color), /* opaque frame over the edge (2-4 px) */
+    0 0 0 100vmax var(--menu-panel-bg);                              /* paints the panel around the hole */
+}
+/* Placeholder: no preview (refused / HDR without match). Opaque on purpose, same colours as the backdrop. */
+#hole[data-preview="off"] { background: var(--menu-hole-cover, var(--menu-hole-fill)); }
+.menu-hole__placeholder {
+  position: absolute; inset: var(--menu-hole-frame);
+  display: none; flex-direction: column; align-items: center; justify-content: flex-end; gap: var(--space-2);
+  padding: var(--space-5) var(--space-4); text-align: center; overflow: hidden;
+}
+#hole[data-preview="off"] .menu-hole__placeholder { display: flex; }
+.menu-hole__placeholder svg {
+  position: absolute; left: 50%; top: 8%; height: 62%; width: auto; transform: translateX(-50%);
+  fill: var(--color-text-primary); opacity: 0.1;
+}
+.menu-hole__placeholder strong {
+  position: relative; font: var(--font-weight-semibold) var(--font-size-md) / 1.25 var(--font-family-display);
+  letter-spacing: 0.04em; color: var(--color-text-primary);
+}
+.menu-hole__placeholder span { position: relative; font-size: var(--font-size-sm); line-height: 1.35; color: var(--color-text-secondary); }
+
+/* Information column (rendered by InfoColumn). The column contains no hole, so transforms are safe here. */
+.menu-info {
+  position: relative; z-index: 1; min-height: 0; overflow-y: auto;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--menu-block-gap); align-content: start;
+  padding: 0 var(--space-2) var(--space-2) 0; margin-right: calc(var(--space-2) * -1);
+  scrollbar-width: thin; scrollbar-color: var(--color-brass) transparent;
+}
+/* Block entrance (stagger by `--i`) and `.no-enter` live in components/info.css. */
+
+/* ---------- footer shell: key hint | notice zone | actions (contents: STORY-06.06) ---------- */
+.menu-footer {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-5);
+  border-top: 1px solid var(--menu-panel-hairline); padding-top: var(--space-2);
+  animation: menu-rise var(--menu-enter) var(--ease-smooth-out) backwards; animation-delay: calc(4 * var(--menu-stagger));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-panel, .menu-block, .menu-banner, .menu-footer { animation-duration: 0.01ms !important; animation-delay: 0s !important; }
+  .menu-close { transition-duration: 0.01ms !important; }
+}

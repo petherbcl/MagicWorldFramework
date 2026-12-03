@@ -94,8 +94,8 @@ test("resourceStart awaits ms-sql, creates tables, registers the frozen Hud expo
   assert.equal(typeof h.state.repoSource, "function"); // lazy: resolved on every use, never a stale export
   assert.equal(h.state.repoSource(), h.state.sql);
   assert.equal(Object.isFrozen(api), true);
-  assert.deepEqual(Object.keys(api).sort(), ["isReady", "notify", "setHidden", "setMoney", "setWidgetHidden", "version"]);
-  assert.equal(api.version, "0.1.0"); assert.equal(api.isReady(), true);
+  assert.deepEqual(Object.keys(api).sort(), ["getMoney", "isReady", "notify", "setHidden", "setMoney", "setWidgetHidden", "version"]);
+  assert.equal(api.version, "0.2.0"); assert.equal(api.isReady(), true);
   assert.equal(h.intervals.length, 1); assert.equal(h.intervals[0].ms, 250); assert.equal(h.intervals[0].unrefd, true);
   assert.ok(h.logs.some(line => line.includes("HUD ready")));
   h.stop();
@@ -298,6 +298,40 @@ test("the api reaches the player: notify and setMoney go out as JSON strings aft
   assert.deepEqual(messages(player, "ms-hud:widgets"), [{ hidden: ["money"] }]);
   assert.ok(player.raw.every(payload => typeof payload === "string"));
   h.stop();
+});
+test("ms:menuOpened hides the HUD and ms:menuClosed shows it again; two owners do not cancel each other", async () => {
+  const h = await started();
+  const player = h.join(1);
+  h.handlers["ms:characterReady"](h.ready(1)); await h.settle();
+  h.clientHandlers["ms-hud:opened"](player, {});
+  const menu = { playerId: 1, sessionId: "91001", userId: "92001", characterId: "5" };
+  h.handlers["ms:menuOpened"](menu);
+  assert.deepEqual(messages(player, "ms-hud:suppress"), [{ hidden: true }]);
+  h.api().setHidden(1, "scene", true);
+  h.handlers["ms:menuClosed"]({ ...menu, reason: "ESC", action: null });
+  assert.deepEqual(messages(player, "ms-hud:suppress"), [{ hidden: true }]); // the scene still holds it
+  h.api().setHidden(1, "scene", false);
+  assert.deepEqual(messages(player, "ms-hud:suppress"), [{ hidden: true }, { hidden: false }]);
+  h.stop();
+});
+test("ms:menuClosed without an open, malformed payloads and stale sessions are ignored without failing", async () => {
+  const h = await started();
+  const player = h.join(1);
+  h.handlers["ms:characterReady"](h.ready(1)); await h.settle();
+  h.clientHandlers["ms-hud:opened"](player, {});
+  const before = player.emitted.length;
+  const menu = { playerId: 1, sessionId: "91001" };
+  for (const name of ["ms:menuClosed", "ms:menuOpened"]) {
+    for (const bad of [undefined, null, 5, "x", [], {}, { playerId: 1 }, { sessionId: "91001" }, { playerId: "1", sessionId: "91001" },
+      { playerId: 0, sessionId: "91001" }, { playerId: 1, sessionId: 91001 }, { playerId: 1, sessionId: "999" }, { playerId: 77, sessionId: "91001" }]) {
+      assert.doesNotThrow(() => h.handlers[name](bad));
+    }
+    if (name === "ms:menuClosed") h.handlers[name](menu);
+  }
+  assert.equal(player.emitted.length, before);
+  assert.deepEqual(h.errors, []);
+  h.stop();
+  assert.doesNotThrow(() => h.handlers["ms:menuOpened"](menu)); // after stop: ignored
 });
 test("the tick broadcasts the world clock as one JSON string to active sessions", async () => {
   const h = await started();

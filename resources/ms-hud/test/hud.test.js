@@ -81,7 +81,7 @@ for (const target of DIALECTS.filter(item => item.name === "postgres")) describe
 
   test("api is frozen, versioned like the package and exposes exactly the TASK-07 and TASK-08 members", () => {
     assert.ok(Object.isFrozen(env.hud.api));
-    assert.deepEqual(Object.keys(env.hud.api).sort(), ["isReady", "notify", "setHidden", "setMoney", "setWidgetHidden", "version"]);
+    assert.deepEqual(Object.keys(env.hud.api).sort(), ["getMoney", "isReady", "notify", "setHidden", "setMoney", "setWidgetHidden", "version"]);
     assert.equal(env.hud.api.version, VERSION);
     assert.equal(VERSION, require("../package.json").version);
     assert.equal(env.hud.api.isReady(), true);
@@ -675,6 +675,32 @@ for (const target of DIALECTS.filter(item => item.name === "postgres")) describe
       assert.deepEqual(env.named("ms-hud:suppress").map(m => m.payload), [{ hidden: true }]);
       env.hud.sessionEnded({ sessionId: "555" });
       assert.deepEqual(env.hud.api.setHidden(1, "scene", false), { ok: false, code: "NO_HUD" });
+    });
+  });
+
+  describe("(p3) getMoney (STORY-04.01)", () => {
+    test("returns the last setMoney value, or null; never throws", async () => {
+      await env.activate();
+      const { getMoney, setMoney } = env.hud.api;
+      assert.deepEqual(getMoney(1, { sessionId: "555" }), { ok: true, amount: null });
+      setMoney(1, 150);
+      assert.deepEqual(getMoney(1, { sessionId: "555" }), { ok: true, amount: 150 });
+      setMoney(1, 0);
+      assert.deepEqual(getMoney(1), { ok: true, amount: 0 });
+      setMoney(1, null);
+      assert.deepEqual(getMoney(1), { ok: true, amount: null });
+    });
+    test("NO_HUD without a session, SESSION_MISMATCH with another sessionId, INVALID_PLAYER, NOT_READY after stop", async () => {
+      const { getMoney } = env.hud.api;
+      assert.deepEqual(getMoney(1, { sessionId: "555" }), { ok: false, code: "NO_HUD" });
+      await env.activate();
+      assert.deepEqual(getMoney(1, { sessionId: "556" }), { ok: false, code: "SESSION_MISMATCH" });
+      for (const bad of [0, "1", null, undefined, 1.5]) assert.doesNotThrow(() => getMoney(bad));
+      assert.deepEqual(getMoney(0), { ok: false, code: "INVALID_PLAYER" });
+      assert.doesNotThrow(() => getMoney(1, null));
+      assert.doesNotThrow(() => getMoney(1, "x"));
+      env.hud.stop();
+      assert.deepEqual(getMoney(1), { ok: false, code: "NOT_READY" });
     });
   });
 
