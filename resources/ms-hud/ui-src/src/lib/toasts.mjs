@@ -49,10 +49,29 @@ export function liveRegionFor(type) {
   return type === "error" ? "alert" : "status";
 }
 
-/** Screen reader sentence: "Erro: Título. Texto" (title optional). */
+/**
+ * Splits text on `**bold**` pairs into `[{ text, bold }]`. Only these pairs are recognised (never HTML): the caller renders each
+ * piece as a React text node, `bold` ones inside <strong>. An unpaired `**` stays literal.
+ */
+export function parseEmphasis(value) {
+  const parts = [];
+  const re = /\*\*([^*]+?)\*\*/g;
+  let last = 0, m;
+  while ((m = re.exec(value)) !== null) {
+    if (m.index > last) parts.push({ text: value.slice(last, m.index), bold: false });
+    parts.push({ text: m[1], bold: true });
+    last = m.index + m[0].length;
+  }
+  if (last < value.length) parts.push({ text: value.slice(last), bold: false });
+  return parts;
+}
+
+const plain = value => parseEmphasis(value).map(part => part.text).join("");
+
+/** Screen reader sentence: "Erro: Título. Texto" (title optional). The `**` markers are not spoken. */
 export function toastAnnouncement(toast) {
-  const title = toast.title ? `${toast.title}. ` : "";
-  return `${TOAST_WORDS[toast.type]}: ${title}${toast.text}`;
+  const title = toast.title ? `${plain(toast.title)}. ` : "";
+  return `${TOAST_WORDS[toast.type]}: ${title}${plain(toast.text)}`;
 }
 
 /**

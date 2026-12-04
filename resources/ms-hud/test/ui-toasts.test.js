@@ -327,3 +327,11 @@ test("a flood of seven mixed toasts is drained completely, in order (hud-toasts 
   assert.equal(queue.snapshot().visible.length, 0);
   assert.equal(queue.snapshot().queued, 0);
 });
+
+test("parseEmphasis marks **bold** pairs, leaves unpaired markers and strips them from the announcement", async () => {
+  const { parseEmphasis, toastAnnouncement } = await load();
+  assert.deepEqual(parseEmphasis("a **b** c"), [{ text: "a ", bold: false }, { text: "b", bold: true }, { text: " c", bold: false }]);
+  assert.deepEqual(parseEmphasis("sem ** par"), [{ text: "sem ** par", bold: false }]);
+  assert.deepEqual(parseEmphasis("<b>x</b>"), [{ text: "<b>x</b>", bold: false }]);
+  assert.match(toastAnnouncement({ type: "info", title: null, text: "ganhaste **5** galeões" }), /ganhaste 5 galeões$/);
+});
