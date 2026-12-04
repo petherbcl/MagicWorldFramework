@@ -5,7 +5,10 @@ const { createGameAdapter } = require("./game");
 
 let admin = null, timer = null;
 // Resolved on every call so an "ensure ms-core" reload never leaves a stale export behind.
-const core = { Players: { get: id => Exports.get("ms-core", "Core")?.Players.get(id) ?? null } };
+const core = { Players: {
+  get: id => Exports.get("ms-core", "Core")?.Players.get(id) ?? null,
+  getByUserId: id => Exports.get("ms-core", "Core")?.Players.getByUserId(id) ?? null,
+} };
 const chat = (player, text) => { try { Chat.sendToPlayer(player, text, { author: "ms-admin" }); } catch { /* disconnected */ } };
 
 Events.on("resourceStart", name => {

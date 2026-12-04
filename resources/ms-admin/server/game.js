@@ -49,6 +49,18 @@ function createGameAdapter(config = {}, { fxApi = () => globalThis.Fx, log = con
       const needle = String(filter || "").toLowerCase();
       return catalog().filter(entry => !needle || (entry.name + " " + entry.path).toLowerCase().includes(needle));
     },
+    find(id) { try { return globalThis.PlayerManager.getById(id) || null; } catch { return null; } },
+    // A dead target is stood up with that health through ms-character (resolved lazily, optional); otherwise setHealth.
+    setHealth(target, value) {
+      try {
+        if (target.isDead() === true) {
+          const characters = globalThis.Exports?.get("ms-character", "Characters");
+          return value !== 0 && typeof characters?.revive === "function" && characters.revive(target.id, value) === true;
+        }
+        target.setHealth(value);
+        return true;
+      } catch { return false; }
+    },
     emit(player, name, payload) { try { player.emit(name, JSON.stringify(payload)); } catch { /* disconnected */ } },
     position(player) { return player.location(); },
   };

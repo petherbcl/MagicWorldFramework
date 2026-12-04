@@ -3,6 +3,7 @@
 const NOCLIP_EVENT = "ms-admin:noclip";
 const CAMERA_REQUEST_EVENT = "ms-admin:camera-request";
 const CAMERA_REPLY_MS = 3000;
+const HEALTH_MAX = 200;
 const round = value => Math.round(value * 100) / 100;
 
 // Pure command handler. `core` is ms-core's Core, `game` the native adapter and `chat` sends a line to one player.
@@ -40,6 +41,18 @@ function createAdmin({ config, core, game, chat, clock = Date.now }) {
       if (!list.length) { chat(player, "Nenhum efeito encontrado."); return; }
       chat(player, `${list.length} efeitos (a mostrar ${Math.min(list.length, 10)}):`);
       for (const entry of list.slice(0, 10)) chat(player, entry.path);
+    },
+    // /health [ID] [saude]: sets the health of the character currently in game for that registration ID (the account's userId;
+    // "max" fills it). The account must be in the game with a character; a dead target is revived with that health.
+    health(player, args) {
+      const usage = "Uso: /health [ID] [saude] (ID de registo; saude: 0 a 200 ou max)";
+      if (args.length !== 2 || !/^[1-9][0-9]{0,18}$/.test(String(args[0]))) { chat(player, usage); return; }
+      const raw = String(args[1]).toLowerCase();
+      const value = raw === "max" ? "max" : /^[0-9]{1,3}$/.test(raw) ? Number(raw) : null;
+      if (value === null || (value !== "max" && value > HEALTH_MAX)) { chat(player, usage); return; }
+      const id = String(args[0]), entry = core.Players.getByUserId(id), target = entry && game.find(entry.playerId);
+      if (!entry || !target) { chat(player, `A conta ${id} não está em jogo com uma personagem.`); return; }
+      chat(player, game.setHealth(target, value) ? `Saúde da conta ${id} definida para ${value}.` : `Não foi possível definir a saúde da conta ${id}.`);
     },
     // In noclip the player moves with the camera, so the answer comes from the client (it alone knows the camera pose).
     coords(player) {

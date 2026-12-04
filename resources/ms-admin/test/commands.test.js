@@ -5,7 +5,7 @@ const { createAdmin } = require("../server/commands");
 const { loadConfig } = require("../server/config");
 
 function setup(roles = ["admin"], role = "admin") {
-  const players = new Map([[1, { playerId: 1, sessionId: "10", roles }]]);
+  const players = new Map([[1, { playerId: 1, sessionId: "10", roles }], [2, { playerId: 2, sessionId: "11", userId: "77", roles: [] }]]);
   const log = { chat: [], emits: [], visible: true };
   const player = { id: 1 };
   const game = {
@@ -17,8 +17,10 @@ function setup(roles = ["admin"], role = "admin") {
       .filter(entry => !filter || entry.name.toLowerCase().includes(filter)),
     emit: (_p, name, payload) => log.emits.push([name, payload]),
     position: () => ({ x: 1.234, y: -2, z: 3.999, yaw: 90 }),
+    find: id => (id === 2 ? { id: 2 } : null),
+    setHealth: (target, value) => { log.health = [target.id, value]; return true; },
   };
-  const admin = createAdmin({ config: { role }, core: { Players: { get: id => players.get(id) || null } }, game, chat: (_p, text) => log.chat.push(text) });
+  const admin = createAdmin({ config: { role }, core: { Players: { get: id => players.get(id) || null, getByUserId: userId => [...players.values()].find(p => p.userId === userId) || null } }, game, chat: (_p, text) => log.chat.push(text) });
   return { admin, player, players, log };
 }
 
@@ -117,4 +119,27 @@ test("config reads MS_ADMIN_ROLE and rejects bad values", () => {
   assert.equal(loadConfig({}, { envFile: null }).noclipFxEnabled, true);
   assert.equal(loadConfig({ MS_ADMIN_NOCLIP_FX_ENABLED: "false" }, { envFile: null }).noclipFxEnabled, false);
   assert.throws(() => loadConfig({ MS_ADMIN_NOCLIP_FX_ENABLED: "maybe" }, { envFile: null }));
+});
+
+test("health targets the character in game of the registration ID, accepts max and 0", () => {
+  const { admin, player, log } = setup();
+  assert.equal(admin.handle(player, "health", ["77", "50"]), true);
+  assert.deepEqual(log.health, [2, 50]); assert.equal(log.chat.at(-1), "Saúde da conta 77 definida para 50.");
+  admin.handle(player, "health", ["77", "MAX"]); assert.deepEqual(log.health, [2, "max"]);
+  admin.handle(player, "health", ["77", "200"]); assert.deepEqual(log.health, [2, 200]);
+  admin.handle(player, "health", ["77", "0"]); assert.deepEqual(log.health, [2, 0]);
+});
+test("health rejects bad usage, values above 200 and accounts not in game without touching anyone", () => {
+  const { admin, player, players, log } = setup();
+  for (const args of [[], ["77"], ["77", "x"], ["77", "-1"], ["77", "1.5"], ["77", "201"], ["77", "1000000"], ["abc", "5"], ["0", "5"], ["77", "5", "6"]]) {
+    delete log.health; admin.handle(player, "health", args);
+    assert.equal(log.health, undefined, JSON.stringify(args)); assert.match(log.chat.at(-1), /^Uso: /);
+  }
+  admin.handle(player, "health", ["99", "5"]); assert.match(log.chat.at(-1), /não está em jogo/);
+  players.delete(2); admin.handle(player, "health", ["77", "5"]); assert.match(log.chat.at(-1), /não está em jogo/);
+  assert.equal(log.health, undefined);
+});
+test("health is silent and does nothing for players without the role", () => {
+  const { admin, player, log } = setup([]);
+  assert.equal(admin.handle(player, "health", ["77", "5"]), false); assert.equal(log.health, undefined); assert.deepEqual(log.chat, []);
 });
