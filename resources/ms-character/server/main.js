@@ -68,6 +68,8 @@ Events.on("ms:playerReady", ({ playerId, sessionId, userId }) => {
 Events.on("ms:spawnSelected", payload => { if (ready) lobby.spawnSelected(payload); });
 Events.on("ms:spawnCancelled", payload => { if (ready) lobby.spawnCancelled(payload); });
 Events.on("ms:sessionEnded", ({ sessionId }) => { if (ready) lobby.sessionEnded(sessionId); });
+Events.on("playerDied", player => { if (ready) lobby.died(player.id); });
+Events.on("playerDownedEnded", player => { if (ready) lobby.gotUp(player.id); });
 Events.on("playerDisconnect", player => { rateNoticeAt.delete(player.id); if (lobby) lobby.disconnect(player.id).catch(() => console.error("[ms-character] disconnect save failed")); });
 Events.on("playerTeleportComplete", (player, requestId, status, completion) => game?.complete(player.id, "teleport", requestId, status, completion));
 Events.on("playerMapTravelComplete", (player, requestId, status) => game?.complete(player.id, "map", requestId, status));

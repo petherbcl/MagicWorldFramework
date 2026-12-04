@@ -1,4 +1,4 @@
-/** ms-character 0.7.0 server-only API (Exports.get("ms-character", "Characters")). IDs are decimal strings. */
+/** ms-character 0.8.0 server-only API (Exports.get("ms-character", "Characters")). IDs are decimal strings. */
 export type PublicId = string;
 export type House = "Unaffiliated" | "Gryffindor" | "Hufflepuff" | "Ravenclaw" | "Slytherin";
 export type LobbyStatus = "loading" | "lobby" | "creating" | "deleting" | "applying" | "playing" | "closed";
@@ -11,7 +11,8 @@ export interface LobbyState { status: LobbyStatus; characters: LobbyCharacter[];
 export interface CreateCharacterInput { firstName: string; lastName: string; house: House; look: Record<string, unknown>; }
 export interface Character extends CharacterSummary {
   userId: PublicId;
-  state: { inventory: unknown[]; look: unknown | null; location: { areaId: string; x: number; y: number; z: number; yaw: number } | null };
+  /** `health`: last saved health (0 = dead without respawn, null/absent = unknown or full). */
+  state: { inventory: unknown[]; look: unknown | null; health?: number | null; location: { areaId: string; x: number; y: number; z: number; yaw: number } | null };
   version: number;
 }
 /** Server events: ms:characterLobby (lobby opened) and ms:characterReady (character restored, player released). */
@@ -34,6 +35,8 @@ export interface Characters {
   getSelected(playerId: number): Character | null;
   list(playerId: number): Promise<CharacterSummary[]>;
   save(playerId: number): Promise<boolean>;
+  /** Stands up a dead player with this health ("max" or 1..1000000). False when they are not dead. Throws INVALID_STATE / INVALID_HEALTH. */
+  revive(playerId: number, health: number | "max"): boolean;
   /** Null unless the player is playing with a valid session. Synchronous, read-only, never touches the database. */
   menuInfo(playerId: number): CharacterMenuInfo | null;
 }

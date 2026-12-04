@@ -13,8 +13,35 @@ const releaseHolds = player => { player.release(HOLD); player.release(SPAWN_PREV
 // Native side of the lobby: private world while choosing, then restore and release.
 // Async native operations resolve through requestIds (playerTeleportComplete /
 // playerMapTravelComplete) or callbacks, always with a timeout.
-function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout } = {}) {
+// A restored or revived health is reported back by the client a moment later: until the vitals show it (or this long
+// has passed) capture keeps the stored value, so a stale report can never overwrite it.
+const HEALTH_SETTLE_MS = 10000;
+const HEALTH_MAX = 1e6;
+function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout, vitals = id => Pvp.getVitals(id), now = Date.now } = {}) {
   const pending = new Map();
+  const settling = new Map(); // playerId -> { expected: number | null, until }
+  const nativeLogged = new Set();
+  // A native health call never stops a restore; a failure is logged once per label.
+  function attempt(label, fn) {
+    try { return fn(); } catch (error) {
+      if (!nativeLogged.has(label)) { nativeLogged.add(label); console.error(`[ms-character] ${label} failed: ${error?.message || error}`); }
+      return undefined;
+    }
+  }
+  // Current health for the state snapshot: null means "unknown or full on the next login".
+  function healthOf(player, previous) {
+    const kept = Number.isFinite(previous.health) ? previous.health : null;
+    if (attempt("isDead", () => player.isDead()) === true) return config.respawn ? null : 0;
+    const report = attempt("Pvp.getVitals", () => vitals(player.id));
+    const hp = report && Number.isFinite(report.hp) && report.hp >= 0 && report.hp <= HEALTH_MAX ? Math.round(report.hp * 100) / 100 : null;
+    const hold = settling.get(player.id);
+    if (hold) {
+      const settled = hp !== null && (hold.expected === null ? hp > 0 : Math.abs(hp - hold.expected) <= 0.5);
+      if (!settled && now() < hold.until) return kept;
+      settling.delete(player.id);
+    }
+    return hp !== null ? hp : kept;
+  }
   const lookFailed = new Set(); // players whose stored look the game rejected: capture() keeps the stored one
   function wait(token, action, timeoutMs = 20000) {
     return new Promise((resolve, reject) => {
@@ -80,6 +107,10 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
       const destination = chosen || position || { ...config.spawn.position, yaw: config.spawn.yaw };
       // Stay in the private world and invisible while loading, but allow the native travel.
       releaseHolds(player);
+      // Before the map travel: the health must survive the load, and nothing may heal or respawn this player on its own.
+      attempt("setKeepHealthOnTravel", () => player.setKeepHealthOnTravel(true));
+      attempt("setHealthRecovery", () => player.setHealthRecovery(false));
+      attempt("setAutoRespawn", () => player.setAutoRespawn(config.respawn ? null : false));
       if (player.location()?.areaId !== "Overland") {
         await travel(player, token, "map", () => player.travelToMap("/Game/Levels/Overland/Overland", {
           position: { x: destination.x, y: destination.y, z: destination.z }, yaw: destination.yaw || 0,
@@ -107,7 +138,21 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
       await travel(player, token, "teleport", () => player.teleport(destination.x, destination.y, destination.z, { yaw: destination.yaw || 0 }));
       ensure();
       player.setSpawn({ position: { x: destination.x, y: destination.y, z: destination.z }, yaw: destination.yaw || 0 });
+      // A new character (no stored health) keeps the full health of a fresh body. A stored 0 only means "dead" without respawn.
+      const health = character.state.health;
+      if (Number.isFinite(health) && health >= 0 && health <= HEALTH_MAX && (health > 0 || !config.respawn)) {
+        attempt("setHealth", () => player.setHealth(health));
+        settling.set(player.id, { expected: health, until: now() + HEALTH_SETTLE_MS });
+      }
     },
+    // Revive a dead player with an explicit health ("max" or a number). Returns what the native call returned.
+    revive(player, health) {
+      const done = player.revive({ health }) === true;
+      if (done) settling.set(player.id, { expected: health === "max" ? null : health, until: now() + HEALTH_SETTLE_MS });
+      return done;
+    },
+    // The player got up by the game's own rules (respawn): ignore stale vitals until the new health is reported.
+    gotUp(player) { settling.set(player.id, { expected: null, until: now() + HEALTH_SETTLE_MS }); },
     release(player, lobby) {
       releaseHolds(player);
       player.setVirtualWorld(0);
@@ -124,6 +169,7 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
       return clone({
         inventory: player.inventory.list(),
         look: lookFailed.has(player.id) ? previous.look || null : player.getLook() || previous.look || null,
+        health: healthOf(player, previous),
         location: usable ? { areaId: location.areaId, x: location.x, y: location.y, z: location.z, yaw: location.yaw } : kept,
       });
     },
@@ -139,6 +185,7 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
       for (const entry of [...pending.values()]) if (entry.token === lobby.token) entry.finish(new CharacterError("SESSION_EXPIRED"));
       releaseHolds(lobby.player);
       lookFailed.delete(lobby.player.id);
+      settling.delete(lobby.player.id);
     },
   };
 }

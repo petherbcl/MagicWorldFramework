@@ -195,6 +195,16 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
       const { resolve } = l.spawnWait; l.spawnWait = null; resolve(null);
     }
   }
+  // Health events (main.js). A death is saved at once (health 0, or null with respawn); a stand-up only starts ignoring stale vitals.
+  function died(id) {
+    const l = lobbies.get(id);
+    if (!l || !valid(l) || l.status !== "playing") return Promise.resolve(false);
+    return save(l).catch(error => { logger.error(`[ms-character] death save failed: character ${l.character?.characterId} (${errorCode(error)})`); return false; });
+  }
+  function gotUp(id) {
+    const l = lobbies.get(id);
+    if (l && valid(l) && l.status === "playing") game.gotUp(l.player);
+  }
   async function saveAll() {
     watchSpawn();
     await Promise.all([...lobbies.values()].map(async l => {
@@ -220,11 +230,17 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     return true;
   }
   const api = Object.freeze({
-    version: "0.7.0",
+    version: "0.8.0",
     isPlaying: id => { const l = lobbies.get(id); return Boolean(l && valid(l) && l.status === "playing"); },
     getSelected: id => { const l = lobbies.get(id); return l && valid(l) && l.status === "playing" ? clone(l.character) : null; },
     list: async id => { const l = lobbyOf(id); return (await repository.list(l.userId)).map(summary); },
     save: async id => save(lobbyOf(id)),
+    // Stands up a dead player with an explicit health ("max" or a number 1..1000000). False when they are not dead.
+    revive: (id, health) => {
+      const l = lobbyOf(id); check(l.status === "playing", "INVALID_STATE");
+      check(health === "max" || (Number.isFinite(health) && health >= 1 && health <= 1e6), "INVALID_HEALTH");
+      return game.revive(l.player, health);
+    },
     // Read-only, synchronous, no database: a fresh object with the 4.3 keys only. The live part (time since the last
     // accrual, at most 900 s) is added without touching any counter.
     menuInfo: id => {
@@ -237,7 +253,7 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
         lastSessionAt: l.previousPlayedAt || null };
     },
   });
-  return { api, open, create, delete: remove, select, saveAll, watchSpawn,
+  return { api, open, create, delete: remove, select, saveAll, watchSpawn, died, gotUp,
     guard(id) { const l = lobbies.get(id); return () => Boolean(l && lobbies.get(id) === l); },
     // Ignored (no notice) when repeated within 500 ms: each one serializes the whole state, looks included (L-02).
     sync(id) { const l = lobbyOf(id); if (clock() - (l.lastSyncAt || 0) < 500) return; l.lastSyncAt = clock(); send(l); },

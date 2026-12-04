@@ -454,12 +454,37 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
     assert.deepEqual(setLook, [characterId]); assert.equal(lookCalls, 0);
     assert.equal(g.kicks.length, 0);
   });
-  test("version 0.7.0 matches package.json, api.version, the README and the types", async t => {
+  test("health is saved in the database and comes back with the same value on the next login", async t => {
+    let hp = 64;
+    const f = await fixture(t, { capture: (p, previous) => ({ ...previous, health: hp }) });
+    await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    f.advance(1000); await f.lobby.select(1, characterId);
+    hp = 41; f.advance(1000); await f.lobby.saveAll();
+    assert.equal((await f.repository.get(characterId)).state.health, 41);
+    await f.lobby.disconnect(1); f.advance(1000);
+    await f.join(1); f.advance(1000); await f.lobby.select(1, characterId);
+    assert.equal(f.applied.at(-1).character.state.health, 41, "game.apply receives the stored health");
+  });
+  test("a death is saved at once and revive validates and forwards to the game", async t => {
+    let dead = false; const revives = [];
+    const f = await fixture(t, { capture: (p, previous) => ({ ...previous, health: dead ? 0 : 80 }), revive: (p, health) => { revives.push(health); return dead; }, gotUp() {} });
+    await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    f.advance(1000); await f.lobby.select(1, characterId);
+    dead = true; await f.lobby.died(1);
+    assert.equal((await f.repository.get(characterId)).state.health, 0);
+    assert.equal(f.lobby.api.revive(1, 25), true); assert.deepEqual(revives, [25]);
+    assert.equal(f.lobby.api.revive(1, "max"), true);
+    for (const bad of [0, -1, NaN, 2e6, "50", null]) assert.throws(() => f.lobby.api.revive(1, bad), { code: "INVALID_HEALTH" });
+    assert.throws(() => f.lobby.api.revive(99, 10), { code: "SESSION_EXPIRED" });
+    assert.doesNotThrow(() => f.lobby.gotUp(1));
+    assert.equal(await f.lobby.died(99), false);
+  });
+  test("version 0.8.0 matches package.json, api.version, the README and the types", async t => {
     const f = await fixture(t);
     const fs = require("node:fs"), path = require("node:path");
     const pkg = require("../package.json"), readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8");
     const types = fs.readFileSync(path.join(__dirname, "..", "types", "characters.d.ts"), "utf8");
-    assert.equal(f.lobby.api.version, "0.7.0"); assert.equal(pkg.version, "0.7.0"); assert.match(readme, /versão 0.7.0/); assert.match(types, /ms-character 0\.7\.0/);
+    assert.equal(f.lobby.api.version, "0.8.0"); assert.equal(pkg.version, "0.8.0"); assert.match(readme, /versão 0.8.0/); assert.match(types, /ms-character 0.8.0/);
   });
 
   // Play time (STORY-03.02): real repository, fake clock.
