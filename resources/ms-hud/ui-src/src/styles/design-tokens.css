@@ -148,6 +148,7 @@
   --duration-fast: 150ms;     /* hover, focus, color, exits */
   --duration-normal: 200ms;   /* enters: dialog, tab panel, screen swap (hard cap) */
   --hover-lift: -2px;
+  --hover-brightness: 1.1;   /* hover of the game-texture components (docs/design/game-textures.md) */
   --press-scale: 0.98;
 
   /* --- 8. WORLD VIGNETTE (decision D8, Rev. 2) ---------------------------

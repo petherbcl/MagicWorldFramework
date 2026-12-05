@@ -65,6 +65,7 @@
   --duration-fast: 150ms;
   --duration-normal: 200ms;
   --hover-lift: -2px;
+  --hover-brightness: 1.1;   /* hover of the game-texture components (docs/design/game-textures.md) */
   --press-scale: 0.98;
 }
 
@@ -551,7 +552,7 @@ kbd, .keycap {
   box-shadow: var(--shadow-glow); opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-smooth);
 }
-.char-card:hover, .char-card:focus-within { filter: brightness(1.08); transform: translateY(var(--hover-lift)); }
+.char-card:hover, .char-card:focus-within { filter: brightness(var(--hover-brightness)); transform: translateY(var(--hover-lift)); }
 .char-card:hover::after { opacity: 0.6; }
 .char-card:focus-within::after { opacity: 1; }
 .char-card:active { transform: scale(0.99); }

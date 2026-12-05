@@ -63,6 +63,7 @@
   --duration-fast: 150ms;
   --duration-normal: 200ms;
   --hover-lift: -2px;
+  --hover-brightness: 1.1;   /* hover of the game-texture components (docs/design/game-textures.md) */
   --press-scale: 0.98;
 }
 
@@ -525,7 +526,7 @@
   text-align: left;
   cursor: pointer;
   font: inherit;
-  transition: transform var(--duration-fast) var(--ease-smooth);
+  transition: transform var(--duration-fast) var(--ease-smooth), filter var(--duration-fast) var(--ease-smooth);
 }
 
 .spawn-item::after {
@@ -683,6 +684,7 @@
 
 /* Hover (preview): gold glow, lifted. Selected keeps cyan (never recoloured by hover). */
 .spawn-item:hover:not(:disabled) {
+  filter: brightness(var(--hover-brightness));
   transform: translateY(var(--hover-lift));
 }
 
