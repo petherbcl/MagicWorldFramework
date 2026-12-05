@@ -555,10 +555,18 @@
     */
 }
 
+/* The hexagon of the start texture is not in the middle of its square: its inside spans x 10..88 and y 7..106 of 128, so
+   its centre is at 38.3 % / 44.1 %. Pin and image are placed there (not at 50 % / 50 %), through these two offsets. */
+.spawn-item__media {
+  --hex-x: calc(var(--spawn-bar) * 0.383);
+  --hex-y: calc(50% - var(--spawn-bar) * 0.059);
+}
+
 .spawn-item__icon {
   position: absolute;
-  inset: 0;
-  margin: auto;
+  left: var(--hex-x);
+  top: var(--hex-y);
+  transform: translate(-50%, -50%);
   width: 1.375rem;
   height: 1.375rem;
   color: var(--color-text-secondary);
@@ -567,17 +575,19 @@
 
 .spawn-item__img {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: var(--hex-x);
+  top: var(--hex-y);
+  transform: translate(-50%, -50%);
+  width: calc(var(--spawn-bar) * 0.54);
+  height: calc(var(--spawn-bar) * 0.62);
   object-fit: cover;
   object-position: center;
   /* pointy-top hexagon, like the cap of the bar */
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   opacity: 0;
   pointer-events: none;
   user-select: none;
   transition: opacity var(--duration-fast) var(--ease-smooth);
-  padding: calc((var(--spawn-bar) - var(--spawn-icon-size)) / 1.5) calc((var(--spawn-bar) - var(--spawn-icon-size)) / 2);
 }
 
 /* Ring over the image: 1 px brass border; the dark inner line and the soft inner shadow are the arbitrary-value utility
