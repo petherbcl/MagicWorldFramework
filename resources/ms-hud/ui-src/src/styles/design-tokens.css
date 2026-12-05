@@ -196,11 +196,11 @@
   --hud-scrim-rgb: 11 20 28;                    /* night #0B141C */
   --hud-scrim-alpha: 0.92;                      /* >= 0.92 keeps fog 4.91:1 over a white sky */
   --hud-scrim: rgb(var(--hud-scrim-rgb) / var(--hud-scrim-alpha));
-  --hud-surface: linear-gradient(180deg, rgb(19 32 43 / 0.94), rgb(16 27 36 / 0.94)); /* ink -> #101B24 over the world, alpha 0.94 (>= 0.92) */
   --hud-border: rgba(133, 113, 80, 0.75);       /* brass 75%, same as cards */
   --hud-hairline: rgba(213, 184, 123, 0.16);    /* inner filigree, decorative */
   --hud-text-shadow: 0 1px 2px rgba(4, 8, 12, 0.9); /* only for text OUTSIDE a widget (edit hint bar) */
   --hud-radius: var(--radius-md);               /* 4px */
+  --hud-band-fade: 1.5rem;                      /* gold-leaf band: fades to transparent only inside its padding on the screen-centre side, so text always sits on the 0.92 scrim */
 
   /* --- H2. LAYOUT, SAFE AREA, SCALE -------------------------------------- */
   --hud-safe: clamp(1rem, 1.5vw, 2.5rem);       /* margin to the frame edge, never closer */
@@ -208,7 +208,6 @@
   --hud-grid: 0.5rem;                           /* keyboard move step (8px @16px root) */
   --hud-grid-snap: 2rem;                        /* drag snap + edit grid dots (32px) */
   --hud-gap: var(--space-3);                    /* gap between stacked widgets */
-  --hud-pad: var(--space-3) var(--space-4);     /* widget inner padding */
   --hud-scale-sm: 0.9;                          /* per-widget scale options: 90 / 100 / 120 % (was 0.8; 90 % is the minimum, user decision) */
   --hud-scale-md: 1;
   --hud-scale-lg: 1.2;
@@ -219,7 +218,7 @@
   --hud-w-toast: 22rem;
   --hud-toast-max: 4;                           /* visible toasts (documentation: logic lives in JS) */
   --hud-toast-gap: var(--space-2);
-  --hud-crest: 2.5rem;                          /* house crest in the identity card */
+  --hud-crest: 3.25rem;                         /* house crest in the identity band (was 2.5rem inside the card) */
   --hud-icon: 1.25rem;                          /* inline icon (heart, coin, toast type) */
 
   /* --- H3. HEALTH -------------------------------------------------------- */
@@ -233,13 +232,13 @@
   --hud-health-down: var(--color-danger);
   --hud-health-dead: var(--color-text-muted);   /* fog */
   --hud-health-trail: rgb(238 232 217 / 0.85);  /* parchment: the chunk that was just lost */
-  --hud-health-h: 0.875rem;                     /* bar height, 14px */
+  --hud-health-h: 0.625rem;                     /* bar height, 10px (rounded gold-ring bar of the gold-leaf band; was 14px) */
   --hud-health-tick: rgb(238 232 217 / 0.55);   /* threshold ticks at 25 % and 10 % */
   --hud-health-hatch-low: repeating-linear-gradient(135deg, transparent 0 5px, rgb(11 20 28 / 0.38) 5px 7px);
   --hud-health-hatch-critical: repeating-linear-gradient(135deg, transparent 0 3px, rgb(11 20 28 / 0.55) 3px 5px);
   --hud-health-hatch-down: repeating-linear-gradient(135deg, transparent 0 4px, rgb(240 138 120 / 0.5) 4px 6px);
 
-  /* --- H4. HOUSE ACCENTS (decorative bar only; the house NAME is always text) */
+  /* --- H4. HOUSE ACCENTS (decorative glow around the crest only; the house NAME is always text) */
   --hud-house-gryffindor: #C0574A;
   --hud-house-hufflepuff: #E2B53E;
   --hud-house-ravenclaw: #6C93D1;
