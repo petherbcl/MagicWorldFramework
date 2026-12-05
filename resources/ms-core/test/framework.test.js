@@ -24,7 +24,9 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
   async function fixture(t, overrides = {}, coreOptions = {}) {
     let now = 1000000;
     const repository = new Repository(db.sql), sent = [], kicks = [], events = [], released = [];
+    const health = [];
     const game = { restrict() {}, release(p) { released.push(p.id); }, cancel() {},
+      applyHealthRules(p) { health.push(["rules", p.id]); }, isDead: () => false, revive: () => false, kill(p) { health.push(["kill", p.id]); },
       send(p, name, payload) { sent.push({ playerId: p.id, name, payload }); },
       kick(p, reason) { kicks.push({ playerId: p.id, reason }); }, ...overrides };
     const core = createCore({ repository, config, game, clock: () => now, emit: (name, payload) => events.push({ name, payload }), logger: { error() {} }, ...coreOptions });
@@ -43,7 +45,7 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
       await repository.setAllowlist(account.userId, "approved", "console:test"); await core.tick();
       return account;
     }
-    return { core, repository, sent, kicks, events, released, player, register, ready, advance(ms) { now += ms; } };
+    return { core, repository, sent, kicks, events, released, health, player, register, ready, advance(ms) { now += ms; } };
   }
 
   test("the database creates sequential numeric account IDs pending by default", async t => {
@@ -306,6 +308,62 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
       assert.equal(left.payload.characterId, "42"); assert.equal(left.payload.reason, "disconnect");
     });
   });
+  describe("Players: death and respawn (0.10.0)", () => {
+    // A native player that can die; `revive` only stands up the dead, like the game.
+    function mortal() {
+      const state = { dead: false, revives: [] };
+      return { state, overrides: { isDead: () => state.dead, revive: (p, health) => { state.revives.push(health); if (!state.dead) return false; state.dead = false; return true; } } };
+    }
+    const names = (f, name) => f.events.filter(e => e.name === name).map(e => e.payload);
+    test("the health rules hold before ms:playerReady and again when the player enters the game", async t => {
+      const f = await fixture(t), account = await f.ready(1);
+      assert.deepEqual(f.health, [["rules", 1]]);
+      await f.core.api.Players.enterGame(1, { sessionId: account.sessionId, characterId: "42" });
+      assert.deepEqual(f.health, [["rules", 1], ["rules", 1]]);
+    });
+    test("a character saved dead goes back down only without respawn; dead must be a boolean", async t => {
+      const off = await fixture(t, {}, { config: { ...config, respawn: false } }), a = await off.ready(1);
+      await assert.rejects(off.core.api.Players.enterGame(1, { sessionId: a.sessionId, characterId: "42", dead: "yes" }), { code: "INVALID_GAME_ENTRY" });
+      await off.core.api.Players.enterGame(1, { sessionId: a.sessionId, characterId: "42", dead: true });
+      assert.deepEqual(off.health.at(-1), ["kill", 1]);
+      assert.equal(off.core.api.Players.respawn, false);
+      const on = await fixture(t), b = await on.ready(2);
+      await on.core.api.Players.enterGame(2, { sessionId: b.sessionId, characterId: "43", dead: true });
+      assert.equal(on.health.some(c => c[0] === "kill"), false, "with respawn the fresh body counts as respawned");
+      assert.equal(on.core.api.Players.respawn, true);
+    });
+    test("deaths and stand-ups of players in game become ms:playerDied / ms:playerRevived; others are ignored", async t => {
+      const { state, overrides } = mortal(), f = await fixture(t, overrides), account = await f.ready(1);
+      assert.equal(f.core.died(1), false, "not in game yet: the lobby keeps the player invulnerable");
+      assert.equal(f.core.died(9), false);
+      await f.core.api.Players.enterGame(1, { sessionId: account.sessionId, characterId: "42" });
+      state.dead = true;
+      assert.equal(f.core.died(1), true); assert.equal(f.core.api.Players.isDead(1), true);
+      assert.deepEqual(names(f, "ms:playerDied").map(p => [p.playerId, p.sessionId, p.characterId]), [[1, account.sessionId, "42"]]);
+      assert.equal(f.core.gotUp(1), false, "still dead: no stand-up");
+      state.dead = false;
+      assert.equal(f.core.gotUp(1), true); assert.equal(f.core.api.Players.isDead(1), false);
+      assert.deepEqual(names(f, "ms:playerRevived").map(p => [p.characterId, p.health, p.source]), [["42", null, "game"]]);
+      await f.core.disconnect(1);
+      assert.equal(f.core.died(1), false); assert.equal(f.core.api.Players.isDead(1), false);
+    });
+    test("revive validates the health, needs a player in game and only stands up the dead", async t => {
+      const { state, overrides } = mortal(), f = await fixture(t, overrides), account = await f.ready(1);
+      assert.throws(() => f.core.api.Players.revive(9, 10), { code: "SESSION_EXPIRED" });
+      assert.throws(() => f.core.api.Players.revive(1, 10), { code: "NOT_IN_GAME" });
+      await f.core.api.Players.enterGame(1, { sessionId: account.sessionId, characterId: "42" });
+      for (const bad of [0, -1, NaN, 2e6, "50", null]) assert.throws(() => f.core.api.Players.revive(1, bad), { code: "INVALID_HEALTH" });
+      assert.equal(f.core.api.Players.revive(1, 25), false, "alive: nothing to revive");
+      assert.equal(names(f, "ms:playerRevived").length, 0);
+      state.dead = true;
+      assert.equal(f.core.api.Players.revive(1, 25), true);
+      state.dead = true;
+      assert.equal(f.core.api.Players.revive(1, "max"), true);
+      assert.deepEqual(state.revives, [25, 25, "max"]);
+      assert.deepEqual(names(f, "ms:playerRevived").map(p => [p.playerId, p.sessionId, p.health, p.source]),
+        [[1, account.sessionId, 25, "revive"], [1, account.sessionId, "max", "revive"]]);
+    });
+  });
   describe("SEC-03: database outages during tick()", () => {
     // `outage.error` makes every repository read fail the way ms-sql does; null means the database answers.
     function withOutage(f, kind = "CONNECTION") {
@@ -559,7 +617,7 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
   });
   test("required identifiers are explained on the loading screen before any account is created", async t => {
     const repository = new Repository(db.sql), kicks = [];
-    const game = { restrict() {}, release() {}, cancel() {}, send() {}, kick(p, reason) { kicks.push(reason); } };
+    const game = { restrict() {}, release() {}, cancel() {}, applyHealthRules() {}, send() {}, kick(p, reason) { kicks.push(reason); } };
     const core = createCore({ repository, config: { ...config, requiredIdentifiers: [["discordId"], ["steamId"]] }, game, logger: { error() {} } });
     t.after(async () => { await core.stop(); });
     const missing = await core.admit(connection(1, { steamId: "steam-1", discordId: "" }));

@@ -61,6 +61,11 @@ Events.on("loadingFinished", player => { if (open() && core.api.Users.get(player
 Events.on("playerDisconnect", player => {
   calls.delete(player.id); menuBuckets.delete(player.id); menuClosedBuckets.delete(player.id); menuDrops.delete(player.id); if (core) core.disconnect(player.id).catch(() => console.error("[ms-core] disconnect persistence failed"));
 });
+// Death and respawn (0.10.0): ms-core owns them once the player is in game; it re-emits them as ms:playerDied /
+// ms:playerRevived for the resources that persist the character. Never needs the database, so only `ready` is checked.
+const healthEvent = (label, fn) => { try { fn(); } catch { console.error("[ms-core] " + label + " handling failed"); } };
+Events.on("playerDied", player => { if (ready && core) healthEvent("death", () => core.died(player.id)); });
+Events.on("playerDownedEnded", player => { if (ready && core) healthEvent("stand-up", () => core.gotUp(player.id)); });
 Events.onClient("ms-core:sync", player => {
   if (!open() || !core.api.Users.get(player.id)) return;
   const now = Date.now(); if (now - (calls.get(player.id) || 0) < 1000) return;

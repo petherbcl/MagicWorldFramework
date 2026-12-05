@@ -105,6 +105,9 @@ function loadConfig(env = process.env, options = {}) {
     // Custom ESC menu (ms-core 0.9.0). false behaves like 0.8.1.
     customMenu,
     menu: MENU,
+    // Death and respawn (0.10.0, moved from ms-character). true: a dead player respawns by the game's own rules (full
+    // health). false: nobody respawns on their own and Core.Players.revive(playerId, health) decides the health they get up with.
+    respawn: boolean(env, "MS_RESPAWN_ENABLED", true),
     // Ambient NPC crowd (students, townsfolk, seat fillers), applied by each client once the session starts.
     population: Object.freeze({ ambient: boolean(env, "MS_AMBIENT_POPULATION", true), density: density(env, "MS_POPULATION_DENSITY", 1) }),
     lockedMenuPages: parseMenuPages(env.MS_LOCKED_MENU_PAGES === undefined ? DEFAULT_LOCKED_MENU_PAGES : env.MS_LOCKED_MENU_PAGES),

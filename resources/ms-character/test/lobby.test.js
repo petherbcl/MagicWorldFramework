@@ -23,7 +23,8 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
     let now = 1000000;
     const repository = new Repository(sql), sent = [], kicks = [], events = [], applied = [], released = [], sessions = new Map(), entered = [];
     const core = { Users: { get: id => sessions.get(id) || null, isReady: id => sessions.get(id)?.ready === true },
-      Players: { async enterGame(id, input) { if (overrides.enterGame) await overrides.enterGame(id, input); entered.push({ playerId: id, ...input }); } } };
+      Players: { async enterGame(id, input) { if (overrides.enterGame) await overrides.enterGame(id, input); entered.push({ playerId: id, ...input }); },
+        revive: (id, health) => (overrides.coreRevive ? overrides.coreRevive(id, health) : false) } };
     const game = { enterLobby(p, l) { l.previous = {}; }, async settleLobby() { return true; }, release(p) { released.push(p.id); }, cancel() {},
       send(p, name, payload) { sent.push({ playerId: p.id, name, payload }); },
       kick(p, reason) { kicks.push({ playerId: p.id, reason }); },
@@ -465,26 +466,44 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
     await f.join(1); f.advance(1000); await f.lobby.select(1, characterId);
     assert.equal(f.applied.at(-1).character.state.health, 41, "game.apply receives the stored health");
   });
-  test("a death is saved at once and revive validates and forwards to the game", async t => {
-    let dead = false; const revives = [];
-    const f = await fixture(t, { capture: (p, previous) => ({ ...previous, health: dead ? 0 : 80 }), revive: (p, health) => { revives.push(health); return dead; }, gotUp() {} });
+  test("ms-core's ms:playerDied is saved at once, ms:playerRevived reaches the game, both re-validated", async t => {
+    let dead = false; const revived = [];
+    const f = await fixture(t, { capture: (p, previous) => ({ ...previous, health: dead ? 0 : 80 }), revived: (p, health) => revived.push([p.id, health]) });
     await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    const event = extra => ({ playerId: 1, sessionId: "s1", userId: "1", characterId, roles: ["player"], enteredAt: "x", ...extra });
+    assert.equal(await f.lobby.died(event()), false, "not playing yet");
     f.advance(1000); await f.lobby.select(1, characterId);
-    dead = true; await f.lobby.died(1);
+    dead = true;
+    for (const stale of [event({ sessionId: "s9" }), event({ characterId: "999" }), event({ playerId: 2 }), null, {}]) assert.equal(await f.lobby.died(stale), false);
+    assert.equal(await f.lobby.died(event()), true);
     assert.equal((await f.repository.get(characterId)).state.health, 0);
-    assert.equal(f.lobby.api.revive(1, 25), true); assert.deepEqual(revives, [25]);
-    assert.equal(f.lobby.api.revive(1, "max"), true);
-    for (const bad of [0, -1, NaN, 2e6, "50", null]) assert.throws(() => f.lobby.api.revive(1, bad), { code: "INVALID_HEALTH" });
-    assert.throws(() => f.lobby.api.revive(99, 10), { code: "SESSION_EXPIRED" });
-    assert.doesNotThrow(() => f.lobby.gotUp(1));
-    assert.equal(await f.lobby.died(99), false);
+    dead = false;
+    assert.equal(f.lobby.revived(event({ sessionId: "s9", health: 25 })), false);
+    assert.equal(f.lobby.revived(event({ health: 25, source: "revive" })), true);
+    assert.equal(f.lobby.revived(event({ health: null, source: "game" })), true);
+    assert.deepEqual(revived, [[1, 25], [1, null]]);
   });
-  test("version 0.8.0 matches package.json, api.version, the README and the types", async t => {
+  test("a character saved dead is handed to ms-core as dead; the deprecated Characters.revive forwards to ms-core", async t => {
+    const revives = [];
+    const f = await fixture(t, { async apply(p, character) { return { dead: character.state.health === 0 }; }, coreRevive: (id, health) => { revives.push([id, health]); return true; } });
+    await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    assert.throws(() => f.lobby.api.revive(1, 25), { code: "INVALID_STATE" }, "only while playing");
+    f.advance(1000); await f.lobby.select(1, characterId);
+    assert.equal("dead" in f.entered.at(-1), false, "alive: no dead flag");
+    assert.equal(f.lobby.api.revive(1, 25), true); assert.deepEqual(revives, [[1, 25]]);
+    assert.throws(() => f.lobby.api.revive(99, 10), { code: "SESSION_EXPIRED" });
+    await f.lobby.disconnect(1); f.advance(1000);
+    const row = await f.repository.get(characterId); // saved dead while offline (e.g. the disconnect happened while down)
+    await f.repository.save(characterId, "1", row.version, { ...row.state, health: 0 }, 0);
+    await f.join(1); f.advance(1000); await f.lobby.select(1, characterId);
+    assert.equal(f.entered.at(-1).dead, true);
+  });
+  test("version 0.9.0 matches package.json, api.version, the README and the types", async t => {
     const f = await fixture(t);
     const fs = require("node:fs"), path = require("node:path");
     const pkg = require("../package.json"), readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8");
     const types = fs.readFileSync(path.join(__dirname, "..", "types", "characters.d.ts"), "utf8");
-    assert.equal(f.lobby.api.version, "0.8.0"); assert.equal(pkg.version, "0.8.0"); assert.match(readme, /versão 0.8.0/); assert.match(types, /ms-character 0.8.0/);
+    assert.equal(f.lobby.api.version, "0.9.0"); assert.equal(pkg.version, "0.9.0"); assert.match(readme, /versão 0.9.0/); assert.match(types, /ms-character 0.9.0/);
   });
 
   // Play time (STORY-03.02): real repository, fake clock.

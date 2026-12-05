@@ -16,6 +16,12 @@ const Core = { Users: {
   isReady: id => Boolean(Exports.get("ms-core", "Core")?.Users.isReady(id)),
 }, Players: {
   enterGame: (id, input) => Exports.get("ms-core", "Core").Players.enterGame(id, input),
+  // Death and respawn belong to ms-core: the deprecated Characters.revive forwards here.
+  revive: (id, health) => {
+    const players = Exports.get("ms-core", "Core")?.Players;
+    if (typeof players?.revive !== "function") throw new CharacterError("REVIVE_UNAVAILABLE");
+    return players.revive(id, health);
+  },
 } };
 // ms-spawn is optional: resolved lazily on every probe (it may start later, stop or fail), never a dependency.
 const Spawn = {
@@ -68,8 +74,9 @@ Events.on("ms:playerReady", ({ playerId, sessionId, userId }) => {
 Events.on("ms:spawnSelected", payload => { if (ready) lobby.spawnSelected(payload); });
 Events.on("ms:spawnCancelled", payload => { if (ready) lobby.spawnCancelled(payload); });
 Events.on("ms:sessionEnded", ({ sessionId }) => { if (ready) lobby.sessionEnded(sessionId); });
-Events.on("playerDied", player => { if (ready) lobby.died(player.id); });
-Events.on("playerDownedEnded", player => { if (ready) lobby.gotUp(player.id); });
+// Death and respawn are ms-core's once the player is in game; ms-character only persists the health they leave behind.
+Events.on("ms:playerDied", payload => { if (ready) lobby.died(payload); });
+Events.on("ms:playerRevived", payload => { if (ready) lobby.revived(payload); });
 Events.on("playerDisconnect", player => { rateNoticeAt.delete(player.id); if (lobby) lobby.disconnect(player.id).catch(() => console.error("[ms-character] disconnect save failed")); });
 Events.on("playerTeleportComplete", (player, requestId, status, completion) => game?.complete(player.id, "teleport", requestId, status, completion));
 Events.on("playerMapTravelComplete", (player, requestId, status) => game?.complete(player.id, "map", requestId, status));
@@ -84,6 +91,7 @@ Events.onClient("ms-character:delete", (player, input) => {
 Events.on("resourceStart", async name => {
   if (name !== "ms-character") return;
   config = loadConfig();
+  for (const { key, to } of config.moved) console.warn(`[ms-character] ${key} is ignored here: it is configured in ${to} now (resources/${to}/.env)`);
   try {
     if (!sqlApi()) { console.error("[ms-character] the ms-sql export is unavailable (is ms-sql started?); character lobby disabled"); return; }
     try { await sqlApi().awaitConnection(STARTUP_DB_WAIT_MS); }

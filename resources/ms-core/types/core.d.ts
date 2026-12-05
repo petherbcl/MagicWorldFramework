@@ -1,4 +1,4 @@
-/** ms-core 0.9.0 server-only API. BIGINT public IDs use decimal strings for precision. */
+/** ms-core 0.10.0 server-only API. BIGINT public IDs use decimal strings for precision. */
 export type PublicId = string;
 export type SessionStatus = "connecting" | "identifying" | "registering" | "awaitingCredentialStorage" |
   "checkingAccess" | "awaitingApproval" | "waitingForWorld" | "ready" | "closed";
@@ -16,6 +16,13 @@ export interface Session {
 export interface GamePlayer { playerId: number; userId: PublicId; sessionId: PublicId; characterId: PublicId; roles: string[]; enteredAt: string; }
 /** ms:playerEnteredGame payload (same as GamePlayer). ms:playerLeftGame adds the session end `reason`. */
 export type PlayerLeftGame = GamePlayer & { reason: string };
+/** ms:playerDied payload (0.10.0): a player in game died. Same as GamePlayer. */
+export type PlayerDied = GamePlayer;
+/**
+ * ms:playerRevived payload (0.10.0). `source` "revive": Players.revive stood the player up with `health` ("max" or a number).
+ * `source` "game": the game's own respawn (or the end of the downed state); `health` is null.
+ */
+export type PlayerRevived = GamePlayer & { health: number | "max" | null; source: "revive" | "game" };
 /** ms:playerReady payload: approved account, verified key, world loaded, quarantine released. */
 export interface PlayerReady { playerId: number; sessionId: PublicId; userId: PublicId; }
 /** Native game menu entries the custom ESC menu can hand over to. */
@@ -47,8 +54,11 @@ export interface Core {
     setMetadata(userId: PublicId, key: string, value: unknown, actorPlayerId: number): Promise<Record<string, unknown>>;
   };
   readonly Players: {
-    /** The ready session `sessionId` enters the game with `characterId`: re-checks the account and keeps the player in memory. Idempotent for the same character. */
-    enterGame(playerId: number, input: { sessionId: PublicId; characterId: PublicId }): Promise<GamePlayer>;
+    /**
+     * The ready session `sessionId` enters the game with `characterId`: re-checks the account and keeps the player in memory. Idempotent for the same character.
+     * From here ms-core owns death and respawn. `dead` (0.10.0): the character was saved dead; without respawn the player goes back down.
+     */
+    enterGame(playerId: number, input: { sessionId: PublicId; characterId: PublicId; dead?: boolean }): Promise<GamePlayer>;
     get(playerId: number): GamePlayer | null;
     getByUserId(userId: PublicId): GamePlayer | null;
     isInGame(playerId: number): boolean;
@@ -66,6 +76,15 @@ export interface Core {
     setNoCollision(playerId: number, owner: string, enabled: boolean): boolean;
     isInvisible(playerId: number): boolean;
     hasNoCollision(playerId: number): boolean;
+    /** (0.10.0) The validated `MS_RESPAWN_ENABLED`: true when the game respawns dead players on its own. */
+    readonly respawn: boolean;
+    /** (0.10.0) True when the player is in game and dead. Never throws. */
+    isDead(playerId: number): boolean;
+    /**
+     * (0.10.0) Stands up a dead player in game with this health ("max" or 1..1000000) and emits ms:playerRevived.
+     * False when they are not dead. Throws `NOT_IN_GAME`, `INVALID_HEALTH` or `SESSION_EXPIRED`.
+     */
+    revive(playerId: number, health: number | "max"): boolean;
   };
   readonly Allowlist: {
     approve(userId: PublicId, actorPlayerId: number): Promise<User>;

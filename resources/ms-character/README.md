@@ -1,6 +1,6 @@
 # ms-character
 
-Lobby de personagens do MagicSchoolRP (versão 0.8.0). Depende do [ms-core](../ms-core/README.md) e do [ms-sql](../ms-sql/README.md): o jogador só chega aqui depois de a conta estar aprovada e a chave local verificada.
+Lobby de personagens do MagicSchoolRP (versão 0.9.0). Depende do [ms-core](../ms-core/README.md) e do [ms-sql](../ms-sql/README.md): o jogador só chega aqui depois de a conta estar aprovada e a chave local verificada.
 
 ## Fluxo
 
@@ -44,11 +44,12 @@ O ms-character **não tem nenhum parâmetro de base de dados** (nem URL, nem poo
 | --- | --- | --- |
 | `MS_MAX_CHARACTERS` | 1 | Personagens por conta, 1–5 |
 | `MS_SAVE_INTERVAL_SECONDS` | 30 | Autosave de todo o estado (inclui a vida), 5–300 |
-| `MS_RESPAWN_ENABLED` | true | `true`: respawn nativo. `false`: sem respawn, guarda vida 0 e `Characters.revive` levanta a personagem |
 | `MS_MAX_CREATIONS_PER_DAY` | 5 | Personagens que uma conta pode criar em 24 h, **incluindo as apagadas**, 1–100. Impede ciclos de criar e apagar que encheriam a BD |
 | `MS_DELETED_RETENTION_DAYS` | 30 | Dias que uma personagem apagada fica recuperável; depois é eliminada de vez (purga ao arrancar e de hora a hora), 1–3650 |
 
 As coordenadas do lobby e do spawn de personagens novas estão em [server/config.js](server/config.js).
+
+**Mudou na 0.9.0:** `MS_RESPAWN_ENABLED` passou para o [ms-core](../ms-core/README.md) (`resources/ms-core/.env`). Se ainda estiver no `.env` do ms-character, é ignorada e o arranque regista um aviso; move-a para o ms-core para manter o comportamento.
 
 ## Base de dados
 
@@ -58,16 +59,18 @@ O recurso cria a tabela `ms_characters` (índices `ms_characters_user` e `ms_cha
 
 Funciona em **PostgreSQL, MySQL e MariaDB**, conforme o `MS_SQL_URL` do ms-sql (`sql.dialect`). O DDL é uma lista de statements por motor: [schema.postgres.js](server/database/schema.postgres.js) (sem `CREATE SCHEMA`) e [schema.mysql.js](server/database/schema.mysql.js) (MySQL 8.0.19+ e MariaDB 10.6+). No MySQL/MariaDB o "schema" é a base de dados `MS_SQL_SCHEMA`, criada pelo ms-sql; o índice parcial `ms_characters_user_active` passa a um índice simples `(user_id, deleted_at)` e a coluna `state` (JSON) não tem `DEFAULT`, porque o valor é sempre passado no INSERT. O `createTables()` corre sob `sql.withLock("ms-character:schema", ...)` e falha com `MS_CORE_SCHEMA_MISSING` se o schema do ms-core não existir. Os cortes das 24 h do limite de criações e da retenção calculam-se em JS (`Date`), e uma transação escolhida como vítima de deadlock é repetida (até 2 vezes).
 
-### Vida da personagem (0.8.0)
+### Vida da personagem (0.8.0, morte e respawn no ms-core desde a 0.9.0)
 
 A vida fica em `ms_characters.state.health` (JSON, sem coluna nova nem alteração à tabela) e é guardada no mesmo autosave do resto do estado, com o intervalo `MS_SAVE_INTERVAL_SECONDS` (5 a 300 s, 30 por omissão). Não há outra propriedade de intervalo.
 
-- **Ao entrar em jogo:** o resource liga `setKeepHealthOnTravel(true)` (a vida sobrevive a mapas e dungeons), `setHealthRecovery(false)` (**a vida não sobe sozinha**; só sobe por `player.setHealth` ou `Characters.revive`) e aplica a vida guardada com `player.setHealth`. Uma personagem nova, sem vida guardada, entra com a vida cheia do corpo novo.
+**Divisão de responsabilidades (0.9.0):** o ms-character trata só do spawn: restaura a vida guardada e entrega o jogador ao ms-core com `Core.Players.enterGame`. A partir daí, **a morte e o respawn são do [ms-core](../ms-core/README.md)**: regras de vida (`setKeepHealthOnTravel`, `setHealthRecovery(false)`, `setAutoRespawn`), `MS_RESPAWN_ENABLED`, `Core.Players.revive` e os eventos `ms:playerDied` / `ms:playerRevived`. O ms-character limita-se a guardar a vida que fica.
+
+- **Ao entrar em jogo:** aplica a vida guardada com `player.setHealth`. As regras de vida já estão ativas, porque o ms-core aplica-as antes de `ms:playerReady` e outra vez no `enterGame`. Uma personagem nova, sem vida guardada, entra com a vida cheia do corpo novo.
+- **Personagem guardada morta (`health: 0`):** o corpo novo fica vivo e o ms-character passa `dead: true` ao `enterGame`. O ms-core decide: sem respawn deita-a outra vez; com respawn, o corpo novo já conta como respawn.
 - **Leitura:** `Pvp.getVitals(playerId).hp`. Até o cliente confirmar a vida restaurada (ou 10 s), o snapshot mantém o valor guardado, para um relatório antigo nunca o sobrescrever. Sem relatório, mantém o último valor guardado.
-- **Morte, `MS_RESPAWN_ENABLED`** (`true`/`false`, por omissão `true`; outro valor impede o arranque):
-  - `true`: o jogo faz o respawn nativo; ao morrer guarda-se de imediato `health: null` (vida cheia no próximo login).
-  - `false`: `setAutoRespawn(false)`, ninguém renasce sozinho, guarda-se de imediato `health: 0` e, no login, a personagem volta morta. `Characters.revive(playerId, health)` (`"max"` ou 1 a 1 000 000) levanta-a com essa vida e devolve `false` se não estiver morta.
-- **Por validar em jogo:** se `setHealth(0)` mata a personagem no login (caso `false`), o tempo de confirmação do cliente e o comportamento ao mudar de mapa.
+- **Morte:** com `ms:playerDied` (do ms-core) grava-se de imediato `health: 0`, com ou sem respawn. Com `ms:playerRevived`, os relatórios antigos são ignorados até chegar a vida nova (ou 10 s). Os dois eventos são validados por `playerId` + `sessionId` + `characterId`.
+- **`Characters.revive` (obsoleto):** continua a existir para chamadas antigas, mas só reencaminha para `Core.Players.revive`. Usa diretamente o ms-core.
+- **Por validar em jogo:** se `setHealth(0)` mata a personagem no login (sem respawn), o tempo de confirmação do cliente e o comportamento ao mudar de mapa.
 
 ### Tempo de jogo (`play_seconds`, 0.7.0)
 
@@ -140,7 +143,8 @@ Events.on("ms:characterReady", ({ playerId, sessionId, characterId }) => {
 ```
 
 - **Eventos de servidor:** `ms:characterLobby` e `ms:characterReady`.
-- **API (`Characters`):** `isPlaying`, `getSelected`, `list`, `save`, `menuInfo` (0.7.0) e `revive` (0.8.0). Os tipos estão em [types/characters.d.ts](types/characters.d.ts).
+- **API (`Characters`):** `isPlaying`, `getSelected`, `list`, `save`, `menuInfo` (0.7.0) e `revive` (0.8.0; obsoleto desde a 0.9.0, reencaminha para `Core.Players.revive`). Os tipos estão em [types/characters.d.ts](types/characters.d.ts).
+- **Eventos do ms-core que escuta:** `ms:playerReady`, `ms:sessionEnded`, `ms:playerDied` e `ms:playerRevived` (0.9.0).
 - **Eventos de rede:** `ms-character:sync`, `ms-character:create`, `ms-character:select` e `ms-character:delete` (cliente → servidor); `ms-character:state` e `ms-character:notice` (servidor → cliente). O `state` leva, para o dono da conta, o `look` guardado e `lastPlayedAt` de cada personagem.
 - **Página ↔ cliente:** o contrato (`creator:begin`, `creator:schema`, `creator:patch`, `creator:body`, `creator:voice`…) está em [ui-src/src/bridge.js](ui-src/src/bridge.js).
 

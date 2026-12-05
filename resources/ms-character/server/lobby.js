@@ -164,14 +164,16 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
         destination = await answer; ensure(l);
         l.status = "applying"; send(l);
       }
-      await game.apply(l.player, clone(character), () => valid(l) && l.status === "applying", l.token, destination || undefined); ensure(l);
+      const restored = await game.apply(l.player, clone(character), () => valid(l) && l.status === "applying", l.token, destination || undefined); ensure(l);
       game.release(l.player, l); l.status = "playing";
       // Counters start here, before touch: previousPlayedAt is the last session as read by repository.get (touch not yet run).
       l.playClockAt = clock(); l.pendingPlay = 0; l.sessionSeconds = 0; l.previousPlayedAt = character.lastPlayedAt || null;
       await repository.touch(character.characterId, l.userId); ensure(l);
       await save(l); ensure(l); send(l);
       // Tell ms-core the player enters the game with this character: it re-checks the account and keeps the player in memory.
-      await core.Players.enterGame(l.playerId, { sessionId: l.sessionId, characterId: character.characterId }); ensure(l);
+      // From here death and respawn are ms-core's; a character saved dead is handed over as such.
+      await core.Players.enterGame(l.playerId, { sessionId: l.sessionId, characterId: character.characterId,
+        ...(restored?.dead === true ? { dead: true } : {}) }); ensure(l);
       event("ms:characterReady", { playerId: l.playerId, sessionId: l.sessionId, userId: l.userId, characterId: character.characterId });
       return summary(character);
     } catch (error) {
@@ -195,15 +197,19 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
       const { resolve } = l.spawnWait; l.spawnWait = null; resolve(null);
     }
   }
-  // Health events (main.js). A death is saved at once (health 0, or null with respawn); a stand-up only starts ignoring stale vitals.
-  function died(id) {
-    const l = lobbies.get(id);
-    if (!l || !valid(l) || l.status !== "playing") return Promise.resolve(false);
+  // Health events from ms-core (ms:playerDied / ms:playerRevived, main.js), re-validated by playerId + sessionId + characterId.
+  // A death is saved at once (health 0); a revive only starts ignoring stale vitals until the new health is reported.
+  const playingFor = payload => {
+    const l = payload && Number.isInteger(payload.playerId) ? lobbies.get(payload.playerId) : null;
+    return l && valid(l) && l.status === "playing" && l.sessionId === payload.sessionId && l.character?.characterId === payload.characterId ? l : null;
+  };
+  function died(payload) {
+    const l = playingFor(payload); if (!l) return Promise.resolve(false);
     return save(l).catch(error => { logger.error(`[ms-character] death save failed: character ${l.character?.characterId} (${errorCode(error)})`); return false; });
   }
-  function gotUp(id) {
-    const l = lobbies.get(id);
-    if (l && valid(l) && l.status === "playing") game.gotUp(l.player);
+  function revived(payload) {
+    const l = playingFor(payload); if (!l) return false;
+    game.revived(l.player, payload.health); return true;
   }
   async function saveAll() {
     watchSpawn();
@@ -230,16 +236,15 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     return true;
   }
   const api = Object.freeze({
-    version: "0.8.0",
+    version: "0.9.0",
     isPlaying: id => { const l = lobbies.get(id); return Boolean(l && valid(l) && l.status === "playing"); },
     getSelected: id => { const l = lobbies.get(id); return l && valid(l) && l.status === "playing" ? clone(l.character) : null; },
     list: async id => { const l = lobbyOf(id); return (await repository.list(l.userId)).map(summary); },
     save: async id => save(lobbyOf(id)),
-    // Stands up a dead player with an explicit health ("max" or a number 1..1000000). False when they are not dead.
+    // Deprecated (0.9.0): reviving belongs to ms-core. Kept for old callers; forwards to Core.Players.revive.
     revive: (id, health) => {
       const l = lobbyOf(id); check(l.status === "playing", "INVALID_STATE");
-      check(health === "max" || (Number.isFinite(health) && health >= 1 && health <= 1e6), "INVALID_HEALTH");
-      return game.revive(l.player, health);
+      return core.Players.revive(id, health);
     },
     // Read-only, synchronous, no database: a fresh object with the 4.3 keys only. The live part (time since the last
     // accrual, at most 900 s) is added without touching any counter.
@@ -253,7 +258,7 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
         lastSessionAt: l.previousPlayedAt || null };
     },
   });
-  return { api, open, create, delete: remove, select, saveAll, watchSpawn, died, gotUp,
+  return { api, open, create, delete: remove, select, saveAll, watchSpawn, died, revived,
     guard(id) { const l = lobbies.get(id); return () => Boolean(l && lobbies.get(id) === l); },
     // Ignored (no notice) when repeated within 500 ms: each one serializes the whole state, looks included (L-02).
     sync(id) { const l = lobbyOf(id); if (clock() - (l.lastSyncAt || 0) < 500) return; l.lastSyncAt = clock(); send(l); },
