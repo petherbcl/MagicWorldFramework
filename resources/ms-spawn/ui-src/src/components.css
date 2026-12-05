@@ -507,32 +507,34 @@
 .spawn-item {
   position: relative;
   width: 100%;
-  min-height: 3.5rem;
+  --spawn-bar: 3.5rem;
+  min-height: var(--spawn-bar);
   --spawn-icon-size: 2.25rem;
   /* CHG-05: fixed icon slot (36 px), same for pin, star and image; local on purpose, not a global token */
-  display: grid;
-  grid-template-columns: var(--spawn-icon-size) 1fr 1.5rem;
+  display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-4) 0 var(--space-5);
-  background: linear-gradient(180deg, var(--color-bg-surface), #101B24);
-  border: 1px solid rgba(133, 113, 80, 0.75);
-  border-radius: var(--radius-md);
+
+  /* Fast-travel bar of the game (UI_T_FastTravel_GL_*): hexagon cap on the left (holds the 36 px icon slot), strip that
+     repeats, chevron cap on the right (the status slot sits just left of it). Caps keep their square shape (auto 100% of a
+     bar), so the paddings below are derived from the bar height: the icon slot centred in the hexagon, and the chevron's width
+     (minus 20 px, the slot overlaps its tip) kept free on the right. */
+  padding: 0 calc(var(--spawn-bar) - 2.50rem) 0 calc((var(--spawn-bar) - var(--spawn-icon-size)) / 2);
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
   color: var(--color-text-primary);
   text-align: left;
   cursor: pointer;
   font: inherit;
-  transition: transform var(--duration-fast) var(--ease-smooth), border-color var(--duration-fast) var(--ease-smooth), background-color var(--duration-fast) var(--ease-smooth);
+  transition: transform var(--duration-fast) var(--ease-smooth);
 }
 
 .spawn-item::after {
   /* static glow, opacity-faded */
   content: "";
   position: absolute;
-  inset: -1px;
+  inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: var(--shadow-glow);
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-smooth);
 }
@@ -542,8 +544,15 @@
 .spawn-item__media {
   position: relative;
   display: block;
-  width: var(--spawn-icon-size);
-  height: var(--spawn-icon-size);
+  width: var(--spawn-bar);
+  min-height: var(--spawn-bar);
+  background: url("./assets/fasttravel/start.webp") left center / auto 100% no-repeat;
+
+  /*  background:
+    url("./assets/fasttravel/start.webp") left center / auto 100% no-repeat,
+    url("./assets/fasttravel/end.webp") right center / auto 100% no-repeat,
+    url("./assets/fasttravel/mid.webp") center / auto 100% repeat-x;
+    */
 }
 
 .spawn-item__icon {
@@ -563,11 +572,12 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  border-radius: var(--radius-md);
+  /* pointy-top hexagon, like the cap of the bar */
   opacity: 0;
   pointer-events: none;
   user-select: none;
   transition: opacity var(--duration-fast) var(--ease-smooth);
+  padding: calc((var(--spawn-bar) - var(--spawn-icon-size)) / 1.5) calc((var(--spawn-bar) - var(--spawn-icon-size)) / 2);
 }
 
 /* Ring over the image: 1 px brass border; the dark inner line and the soft inner shadow are the arbitrary-value utility
@@ -592,25 +602,42 @@
 }
 
 .spawn-item__name {
-  font: var(--font-weight-semibold) var(--font-size-lg) / 1.2 var(--font-family-display);
-  letter-spacing: 0.04em;
+  min-height: var(--spawn-bar);
+  width: 100%;
+  padding: 0 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font: var(--font-weight-semibold) var(--font-size-md) / 1.2 var(--font-family-display);
+  letter-spacing: 0.03em;
   overflow-wrap: anywhere;
+  background: url("./assets/fasttravel/mid.webp") center / auto 100% repeat-x;
 }
 
-/* Status slot: fixed 1.5rem so nothing shifts between spinner, check and empty. */
-.spawn-item__slot {
+.spawn-item__status {
   position: relative;
   width: 1.5rem;
   height: 1.5rem;
 }
 
-.spawn-item__slot svg {
+.spawn-item__status svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-smooth);
+}
+
+
+/* Status slot: fixed 1.5rem so nothing shifts between spinner, check and empty. */
+.spawn-item__slot {
+  min-height: var(--spawn-bar);
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: url("./assets/fasttravel/end.webp") right center / auto 100% no-repeat;
 }
 
 .spawn-item__check {
@@ -644,9 +671,8 @@
   animation: ms-shimmer 1.4s var(--ease-smooth) infinite;
 }
 
-/* Hover (preview): gold, lifted. Selected keeps cyan (never recoloured by hover). */
+/* Hover (preview): gold glow, lifted. Selected keeps cyan (never recoloured by hover). */
 .spawn-item:hover:not(:disabled) {
-  border-color: var(--color-accent-primary);
   transform: translateY(var(--hover-lift));
 }
 
@@ -671,17 +697,7 @@
   outline-offset: 3px;
 }
 
-/* Selected: cyan border + glow + check (arrived) or spinner + line (flying). Never colour alone. */
-.spawn-item[aria-pressed="true"],
-.spawn-item[aria-pressed="true"]:hover:not(:disabled) {
-  border-color: var(--color-info);
-}
 
-.spawn-item[aria-pressed="true"]::after,
-.spawn-item[aria-pressed="true"]:hover:not(:disabled)::after {
-  box-shadow: var(--shadow-glow-arcane);
-  opacity: 1;
-}
 
 .spawn-item[aria-pressed="true"] .spawn-item__icon,
 .spawn-item[aria-pressed="true"]:hover:not(:disabled) .spawn-item__icon {
@@ -732,18 +748,7 @@
 
 /* "Última localização": star + gold accent bar + faint gold tint. */
 .spawn-item--last {
-  background: linear-gradient(180deg, #1B2A2E, #101B24);
-}
-
-.spawn-item--last::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--color-accent-gradient);
+  /* the gold accent bar is gone: the hexagon cap already frames the star */
 }
 
 .spawn-item--last .spawn-item__icon {
@@ -868,7 +873,7 @@
   }
 
   .spawn-item {
-    min-height: 3rem;
+    --spawn-bar: 3rem;
     --spawn-icon-size: 2rem;
   }
 
