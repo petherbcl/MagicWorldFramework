@@ -535,22 +535,28 @@ kbd, .keycap {
   position: relative;
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-5);
   padding: var(--space-5) var(--space-5) var(--space-5) var(--space-6);
-  background: linear-gradient(180deg, var(--color-bg-surface), #101B24);
-  border: 1px solid rgba(133, 113, 80, 0.75); border-radius: var(--radius-md);
-  transition: transform var(--duration-fast) var(--ease-smooth), border-color var(--duration-fast) var(--ease-smooth);
+  /* Character-creator preset card of the game: UI_T_CharCreatorPresetBackground (blue parchment, darkened so muted text
+     keeps >= 4.5:1) and UI_T_CharCreatorPresetOutline as a nine-slice frame. The outline's inner stars were removed in
+     assets/char-card/frame.webp so the slice works on a wide card; corners keep 62 of 256 px, sides repeat (`round`) to
+     keep the notches even. border-image-width is independent of the 1 px transparent border (no layout change). */
+  background:
+    linear-gradient(180deg, rgba(11, 20, 28, 0.55), rgba(11, 20, 28, 0.72)),
+    url("./assets/char-card/back.webp") center / cover no-repeat;
+  border: 1px solid transparent; border-radius: 4px;
+  border-image: url("./assets/char-card/frame.webp") 62 / 2rem / 0 round;
+  transition: transform var(--duration-fast) var(--ease-smooth), filter var(--duration-fast) var(--ease-smooth);
 }
 .char-card::after { /* static gold glow, opacity-faded */
   content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
   box-shadow: var(--shadow-glow); opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-smooth);
 }
-.char-card:hover, .char-card:focus-within { border-color: var(--color-accent-primary); transform: translateY(var(--hover-lift)); }
+.char-card:hover, .char-card:focus-within { filter: brightness(1.08); transform: translateY(var(--hover-lift)); }
 .char-card:hover::after { opacity: 0.6; }
 .char-card:focus-within::after { opacity: 1; }
 .char-card:active { transform: scale(0.99); }
 .char-card.is-disabled { opacity: 0.5; pointer-events: none; }
 .char-card.is-disabled::after { opacity: 0; }
-.char-card.is-loading { border-color: var(--color-accent-primary); }
 .char-card.is-loading::after { opacity: 1; }
 .char-card__crest { display: block; width: 3rem; }
 .char-card__crest svg, .char-card__crest img { display: block; width: 100%; height: auto; }
