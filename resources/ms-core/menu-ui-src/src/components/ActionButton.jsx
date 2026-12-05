@@ -38,17 +38,16 @@ function Support({ id, supportKey }) {
 }
 
 const BASE =
-  "group relative inline-flex min-h-(--menu-action-h) min-w-(--menu-action-min-w) items-center justify-center gap-3 " +
-  "rounded-engraved border border-brass bg-transparent px-6 font-display text-[0.9375rem] leading-none font-semibold " +
+  "menu-action group relative inline-flex min-h-(--menu-action-h) min-w-(--menu-action-min-w) items-center justify-center gap-3 " +
+  "border-0 font-display text-[0.9375rem] leading-none font-semibold " +
   "tracking-(--letter-spacing-label) text-gold uppercase select-none whitespace-nowrap " +
-  "transition-[translate,scale,color,background-color,border-color] duration-150 ease-(--ease-standard) " +
   "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus";
 const LIVE =
-  "cursor-pointer hover:-translate-y-0.5 hover:border-gold hover:bg-gold/8 hover:text-gold-bright " +
-  "active:scale-[0.98] active:bg-gold/14";
+  "cursor-pointer hover:-translate-y-0.5 hover:text-gold-bright active:scale-[0.98]";
 
 /**
- * Action button (Mapa, Settings): secondary, 56 px. Disabled uses `aria-disabled` (never `disabled`, so focus is not
+ * Action button (Mapa, Settings): secondary, 56 px, drawn with the game's main-menu button frame (`.menu-action` in
+ * styles/menu-panel.css); the icon sits in the frame's round medallion on the right, the spinner replaces it while loading. Disabled uses `aria-disabled` (never `disabled`, so focus is not
  * lost), no hover and no lift; the reason lives in the NoticeZone. Loading keeps the dimensions (two stacked labels in
  * one grid cell). A click on a disabled or busy button does nothing and `onPress` is never called.
  * Props: id ("map" | "settings"), enabled, loading (this button's hand-off is running), blocked (the other button's
@@ -73,16 +72,18 @@ export function ActionButton({ id, enabled = true, loading = false, blocked = fa
       aria-disabled={inactive ? "true" : undefined}
       aria-busy={loading ? "true" : undefined}
       aria-describedby={idle ? tipId : undefined}
+      data-live={idle ? "" : undefined}
       onClick={handleClick}
     >
+      <span className="menu-action__medallion" aria-hidden="true">
+        {loading ? <Icon name="spinner" className="animate-[spin_0.9s_linear_infinite]" /> : <Icon name={id} />}
+      </span>
       <span className="grid">
         <span className={`col-start-1 row-start-1 inline-flex items-center justify-center gap-2 ${loading ? "invisible" : ""}`}>
-          <Icon name={id} />
           {LABELS[id]}
           <KeyCap keyLabel={keyLabel} />
         </span>
         <span className={`col-start-1 row-start-1 inline-flex items-center justify-center gap-2 ${loading ? "" : "invisible"}`} aria-hidden={loading ? undefined : "true"}>
-          <Icon name="spinner" className="animate-[spin_0.9s_linear_infinite]" />
           A preparar…
         </span>
       </span>
