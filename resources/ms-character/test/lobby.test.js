@@ -498,6 +498,38 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
     await f.join(1); f.advance(1000); await f.lobby.select(1, characterId);
     assert.equal(f.entered.at(-1).dead, true);
   });
+  test("saveOnLeave (called by ms-core when a player in game leaves) closes the lobby and saves the current state once", async t => {
+    let hp = 80;
+    const f = await fixture(t, { capture: (p, previous) => ({ ...previous, health: hp }) });
+    await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    assert.equal(await f.lobby.api.saveOnLeave({ playerId: 1, sessionId: "s1" }), false, "lobby only: no character state to save");
+    await f.join(); f.advance(1000); await f.lobby.select(1, characterId);
+    hp = 0; // died just before leaving
+    const leaving = f.lobby.api.saveOnLeave({ playerId: 1, sessionId: "s1", characterId, reason: "disconnect" });
+    assert.equal(f.lobby.api.isPlaying(1), false, "closed synchronously, while the native handle is valid");
+    assert.equal(await leaving, true);
+    assert.equal((await f.repository.get(characterId)).state.health, 0);
+    const version = (await f.repository.get(characterId)).version;
+    // ms-character's own playerDisconnect (or a repeated call) gets the same close, never a second write.
+    await f.lobby.disconnect(1);
+    assert.equal(await f.lobby.api.saveOnLeave({ playerId: 1, sessionId: "s1" }), true);
+    assert.equal((await f.repository.get(characterId)).version, version);
+    for (const stale of [{ playerId: 1, sessionId: "s9" }, { playerId: 2, sessionId: "s2" }, { playerId: "1", sessionId: "s1" }, null])
+      assert.equal(await f.lobby.api.saveOnLeave(stale), false);
+  });
+  test("saveOnLeave after ms-character already closed on its own disconnect returns that save's result; a failed save rejects", async t => {
+    let broken = false;
+    const f = await fixture(t);
+    await f.join(); const { characterId } = await f.lobby.create(1, ana);
+    f.advance(1000); await f.lobby.select(1, characterId);
+    const closing = f.lobby.disconnect(1); // the native disconnect reached ms-character first
+    assert.equal(await f.lobby.api.saveOnLeave({ playerId: 1, sessionId: "s1" }), true); await closing;
+    const save = f.repository.save.bind(f.repository);
+    f.repository.save = (...args) => (broken ? Promise.reject(Object.assign(new Error("down"), { code: "DB_DOWN" })) : save(...args));
+    await f.join(); f.advance(1000); await f.lobby.select(1, characterId);
+    broken = true;
+    await assert.rejects(f.lobby.api.saveOnLeave({ playerId: 1, sessionId: "s1" }), { code: "DB_DOWN" });
+  });
   test("version 0.9.0 matches package.json, api.version, the README and the types", async t => {
     const f = await fixture(t);
     const fs = require("node:fs"), path = require("node:path");

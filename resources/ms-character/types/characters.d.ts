@@ -36,6 +36,12 @@ export interface Characters {
   list(playerId: number): Promise<CharacterSummary[]>;
   save(playerId: number): Promise<boolean>;
   /**
+   * (0.9.0) Called by ms-core when a player in game leaves (disconnect, kick, ban, ms-core stop), synchronously while the native
+   * handle is still valid: closes the lobby and saves the current state. True when the state was written, false when there was
+   * nothing to save (other session, not playing); rejects when the save failed. Idempotent with ms-character's own disconnect.
+   */
+  saveOnLeave(input: { playerId: number; sessionId: string }): Promise<boolean>;
+  /**
    * @deprecated 0.9.0: death and respawn belong to ms-core; use Core.Players.revive. Forwards to it while the player is playing.
    * Throws INVALID_STATE (not playing), REVIVE_UNAVAILABLE (no ms-core revive) or ms-core's INVALID_HEALTH / NOT_IN_GAME.
    */

@@ -4,7 +4,9 @@ const { createMenu } = require("./menu");
 const { check, clone, metadata, observed, CoreError, publicId, isDatabaseUnavailable } = require("./validation");
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 
-function createCore({ repository, config, game, emit = () => {}, logger = console, clock = Date.now, databaseReady = () => true, menu: menuOptions = {} }) {
+// `persistence`: resources that save a player's state when they leave the game ({ owner, save(info) }, see persistLeave).
+function createCore({ repository, config, game, emit = () => {}, logger = console, clock = Date.now, databaseReady = () => true, menu: menuOptions = {},
+  persistence = [], timers = { setTimeout, clearTimeout } }) {
   const sessions = new Map(), accounts = new Map(), closingTasks = new Set();
   let closing = false, worldSequence = 0, checking = false, outageSince = null;
   const graceMs = config.outageGraceMs ?? 5 * 60 * 1000;
@@ -56,9 +58,31 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     ensure(s); check(user && user.allowlist === "approved", "ALLOWLIST_REQUIRED"); check(!ban, "ACCOUNT_BANNED");
     s.user = user; await refreshRoles(s); return user;
   }
+  // A player in game is leaving (disconnect, kick, ban, replaced session, resource stop): every persistence provider saves
+  // the player's current state. Called synchronously, while the native player handle is still valid (the snapshot is taken
+  // there), before any native cleanup or kick. The session is closed in the database only after the saves settle (bounded
+  // by leaveSaveTimeoutMs), so ms-core never reports a session as ended before its state is written. Never throws.
+  const leaveSaveTimeoutMs = config.leaveSaveTimeoutMs ?? 15000;
+  function bounded(promise) {
+    let timer;
+    const timeout = new Promise((resolve, reject) => {
+      timer = timers.setTimeout(() => reject(new CoreError("SAVE_TIMEOUT")), leaveSaveTimeoutMs); timer?.unref?.();
+    });
+    return Promise.race([promise, timeout]).finally(() => timers.clearTimeout(timer));
+  }
+  function persistLeave(s, reason) {
+    const info = { ...gameInfo(s), reason };
+    const failed = (owner, error) => logger.error(`[ms-core] state not saved on leave: ${owner}, character ${info.characterId} (${error?.code || error?.name || "UNKNOWN"})`);
+    return Promise.all(persistence.map(({ owner, save }) => {
+      let result;
+      try { result = save(clone(info)); } catch (error) { failed(owner, error); return false; }
+      return bounded(Promise.resolve(result)).then(saved => saved === true, error => { failed(owner, error); return false; });
+    }));
+  }
   function detach(s, reason, kickMessage) {
     if (sessions.get(s.playerId) !== s) return Promise.resolve();
     s.status = "closed"; s.newCredential = null;
+    const saving = s.game ? persistLeave(s, reason) : Promise.resolve([]);
     menu.end(s, "SESSION_ENDED");
     if (s.game) { event("ms:playerLeftGame", { ...gameInfo(s), reason }); s.game = null; }
     sessions.delete(s.playerId);
@@ -66,7 +90,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     clearEffects(s);
     try { game.cancel(s); } catch { logger.error("[ms-core] native cleanup failed"); }
     if (kickMessage) game.kick(s.player, kickMessage);
-    const task = s.persisting.then(async id => {
+    const task = saving.then(() => s.persisting).then(async id => {
       if (id !== null) {
         await repository.endSession(id, reason);
         event("ms:sessionEnded", { sessionId: id, userId: s.userId, reason });

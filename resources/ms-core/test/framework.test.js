@@ -308,6 +308,63 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
       assert.equal(left.payload.characterId, "42"); assert.equal(left.payload.reason, "disconnect");
     });
   });
+  describe("Players: state saved when a player in game leaves (0.10.0)", () => {
+    const ended = async sessionId => (await sql.query("SELECT ended_at FROM ms_sessions WHERE id=?", [sessionId]))[0].ended_at;
+    test("disconnect saves the state first, while the session is still open, and closes the session after the save", async t => {
+      const calls = []; let finish;
+      const persistence = [{ owner: "ms-character", save: info => { calls.push(info); return new Promise(resolve => { finish = resolve; }); } }];
+      const f = await fixture(t, {}, { persistence }), account = await f.ready(1);
+      await f.core.disconnect(2); // nobody there: nothing to save
+      const lobbyOnly = await f.ready(2); await f.core.disconnect(2);
+      assert.equal(calls.length, 0, "a player who never entered the game has no character state");
+      assert.ok(await ended(lobbyOnly.sessionId));
+      await f.core.api.Players.enterGame(1, { sessionId: account.sessionId, characterId: "42" });
+      const closing = f.core.disconnect(1);
+      assert.equal(calls.length, 1, "called synchronously, while the native handle is valid");
+      assert.deepEqual({ ...calls[0], enteredAt: typeof calls[0].enteredAt, roles: calls[0].roles.includes("player") }, { playerId: 1,
+        userId: account.userId, sessionId: account.sessionId, characterId: "42", roles: true, enteredAt: "string", reason: "disconnect" });
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(await ended(account.sessionId), null, "the session stays open until the state is saved");
+      assert.equal(f.events.some(e => e.name === "ms:sessionEnded" && e.payload.sessionId === account.sessionId), false);
+      finish(true); await closing;
+      assert.ok(await ended(account.sessionId));
+      assert.equal(f.events.filter(e => e.name === "ms:sessionEnded" && e.payload.sessionId === account.sessionId).length, 1);
+    });
+    test("kicks, bans and a stopping core save too, before the kick", async t => {
+      const order = [];
+      const persistence = [{ owner: "ms-character", save: info => { order.push("save:" + info.reason); return true; } }];
+      const f = await fixture(t, { kick() { order.push("kick"); } }, { persistence }), account = await f.ready(1);
+      await f.core.api.Players.enterGame(1, { sessionId: account.sessionId, characterId: "42" });
+      await f.repository.ban(account.userId, "test", null, "console:test"); await f.core.tick();
+      assert.deepEqual(order, ["save:banned", "kick"]);
+      const other = await f.ready(2); await f.core.api.Players.enterGame(2, { sessionId: other.sessionId, characterId: "43" });
+      await f.core.stop();
+      assert.deepEqual(order.slice(2), ["save:resourceStop", "kick"]);
+    });
+    test("a failed, missing or slow save is logged and never keeps the session open for good", async t => {
+      const errors = [], pending = [];
+      const timers = { setTimeout: (fn, ms) => { pending.push({ fn, ms }); return pending.length; }, clearTimeout() {} };
+      const persistence = [
+        { owner: "broken", save: () => { throw Object.assign(new Error("x"), { code: "PERSISTENCE_UNAVAILABLE" }); } },
+        { owner: "failing", save: () => Promise.reject(Object.assign(new Error("x"), { code: "DB_DOWN" })) },
+        { owner: "slow", save: () => new Promise(() => {}) },
+      ];
+      const f = await fixture(t, {}, { persistence, timers, logger: { error: message => errors.push(message) } }), account = await f.ready(1);
+      await f.core.api.Players.enterGame(1, { sessionId: account.sessionId, characterId: "42" });
+      const closing = f.core.disconnect(1);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(await ended(account.sessionId), null);
+      assert.deepEqual(pending.map(p => p.ms), [15000, 15000]);
+      for (const p of pending) p.fn();
+      await closing;
+      assert.ok(await ended(account.sessionId));
+      assert.deepEqual(errors.filter(e => e.includes("state not saved")).sort(), [
+        "[ms-core] state not saved on leave: broken, character 42 (PERSISTENCE_UNAVAILABLE)",
+        "[ms-core] state not saved on leave: failing, character 42 (DB_DOWN)",
+        "[ms-core] state not saved on leave: slow, character 42 (SAVE_TIMEOUT)",
+      ]);
+    });
+  });
   describe("Players: death and respawn (0.10.0)", () => {
     // A native player that can die; `revive` only stands up the dead, like the game.
     function mortal() {

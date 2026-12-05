@@ -13,6 +13,7 @@ const errorCode = error => error?.code || error?.name || "UNKNOWN";
 // answers (ms:spawnSelected / ms:spawnCancelled). `spawn.isReady()` is the lazy availability probe (default: absent).
 function createLobby({ repository, config, game, core, spawn = { isReady: () => false }, emit = () => {}, logger = console, clock = Date.now }) {
   const lobbies = new Map();
+  const recent = new Map(); // playerId -> last closed lobby, so a late saveOnLeave still gets that close's save result
   let closing = false, worldSequence = 0, tokenSequence = 0;
   // Native playerIds are reused and ms-core sessions can end mid-operation: re-check after every await.
   const valid = l => !closing && lobbies.get(l.playerId) === l &&
@@ -86,19 +87,36 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     });
     l.saveChain = task; return task;
   }
+  // Idempotent: closing an already closed lobby returns the same task. `l.saveResult` keeps the raw save outcome (true saved,
+  // false nothing to save, rejected on failure) for saveOnLeave; the returned task never rejects.
   function detach(l, kickMessage) {
-    if (lobbies.get(l.playerId) !== l) return Promise.resolve();
+    if (lobbies.get(l.playerId) !== l) return l.closeTask || Promise.resolve();
     const saving = save(l);
+    l.saveResult = saving; recent.set(l.playerId, l);
     l.status = "closed"; lobbies.delete(l.playerId);
     if (l.spawnWait) { const { reject } = l.spawnWait; l.spawnWait = null; reject(new CharacterError("SESSION_EXPIRED")); }
     try { game.cancel(l); } catch { logger.error("[ms-character] native cleanup failed"); }
     if (kickMessage) game.kick(l.player, kickMessage);
-    return saving.then(() => {}, error => logger.error(`[ms-character] save failed during close: character ${l.character?.characterId} (${errorCode(error)})`));
+    l.closeTask = saving.then(() => {}, error => logger.error(`[ms-character] save failed during close: character ${l.character?.characterId} (${errorCode(error)})`));
+    return l.closeTask;
+  }
+  // ms-core asks this when a player in game leaves (disconnect, kick, ban, ms-core stop), synchronously while the native
+  // handle is still valid: close the lobby and save the current state. Whichever of ms-core or this resource's own
+  // playerDisconnect comes first does the save; the other gets the same result. Resolves true when the state was written,
+  // false when there was nothing to save (another session, not playing); rejects when the save failed.
+  function saveOnLeave(payload) {
+    const id = payload?.playerId;
+    if (!Number.isInteger(id) || typeof payload.sessionId !== "string") return Promise.resolve(false);
+    const l = lobbies.get(id) || recent.get(id);
+    if (!l || l.sessionId !== payload.sessionId) return Promise.resolve(false);
+    if (lobbies.get(id) === l) detach(l);
+    return l.saveResult;
   }
   // Called on ms:playerReady (approved account, quarantine already released by ms-core).
   async function open(player, { sessionId, userId }) {
     check(!closing, "LOBBY_STOPPING");
     if (lobbies.has(player.id)) await detach(lobbies.get(player.id));
+    recent.delete(player.id);
     const l = { playerId: player.id, player, sessionId, userId, status: "loading", characters: [], character: null,
       world: config.lobbyWorldBase + (++worldSequence), token: ++tokenSequence, lastActionAt: 0, saveChain: Promise.resolve(), saveFailures: 0 };
     lobbies.set(player.id, l);
@@ -241,6 +259,8 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     getSelected: id => { const l = lobbies.get(id); return l && valid(l) && l.status === "playing" ? clone(l.character) : null; },
     list: async id => { const l = lobbyOf(id); return (await repository.list(l.userId)).map(summary); },
     save: async id => save(lobbyOf(id)),
+    // Called by ms-core when a player in game leaves (0.9.0): saves the current state before ms-core closes the session.
+    saveOnLeave,
     // Deprecated (0.9.0): reviving belongs to ms-core. Kept for old callers; forwards to Core.Players.revive.
     revive: (id, health) => {
       const l = lobbyOf(id); check(l.status === "playing", "INVALID_STATE");

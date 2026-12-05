@@ -136,6 +136,12 @@ Jogadores que já escolheram uma personagem e estão em jogo. Quem chama `enterG
 - **Personagem guardada morta:** com `enterGame(..., { dead: true })` e sem respawn, o ms-core deita-a outra vez (`setHealth(0)`). Com respawn, o corpo novo já conta como respawn.
 - Quem guarda a vida (ms-character) escuta `ms:playerDied` e `ms:playerRevived`.
 
+**Estado gravado ao sair (0.10.0):** quando um jogador em jogo sai, por qualquer motivo (desligar, kick, ban, allowlist revogada, sessão substituída ou paragem do ms-core), o ms-core garante que o estado atual da personagem é gravado na BD antes de fechar a sessão:
+
+- Chama `Characters.saveOnLeave` do ms-character de forma síncrona, ainda com o jogador nativo válido e antes de qualquer limpeza ou kick. O snapshot é tirado nesse momento.
+- Espera que a gravação termine, no máximo 15 s (`leaveSaveTimeoutMs` em [server/config.js](server/config.js)), e só depois fecha a sessão em `ms_sessions` e emite `ms:sessionEnded`. Ao parar o recurso, o `stop()` espera por estas gravações.
+- Uma gravação falhada, lenta ou um ms-character indisponível ficam no log (`[ms-core] state not saved on leave: ...` com `SAVE_TIMEOUT`, `PERSISTENCE_UNAVAILABLE` ou o código do erro). A sessão é fechada na mesma; a gravação lenta continua em curso.
+
 **Efeitos partilhados (0.8.0):** cada recurso passa o seu `owner` (por exemplo `"ms-spawn:preview"`). O efeito está ativo enquanto houver pelo menos um owner, por isso dois recursos não se anulam. Exigem sessão `ready` (`INVALID_EFFECT` caso contrário) e são repostos quando a sessão termina. Quem pede tem de os desligar com o mesmo `owner`.
 
 Os `roles` são os da personagem (tabela `ms_character_roles`; `player` é implícito) e o core relê-os a cada `MS_ACCESS_POLL_SECONDS`, por isso uma alteração de roles aparece com esse atraso. O registo desaparece quando a sessão termina.

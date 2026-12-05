@@ -114,6 +114,9 @@ function loadConfig(env = process.env, options = {}) {
     approvalTimeoutMs: integer(env, "MS_APPROVAL_TIMEOUT_SECONDS", 1800, 60, 86400) * 1000,
     accessPollMs: integer(env, "MS_ACCESS_POLL_SECONDS", 5, 1, 60) * 1000,
     maxSessions: 128,
+    // How long a leaving player's state save (persistence providers, e.g. ms-character) may take before the session is
+    // closed anyway; a save that takes longer is logged as SAVE_TIMEOUT and keeps running.
+    leaveSaveTimeoutMs: 15000,
     // SEC-03: how long a database outage is tolerated before sessions that are not ready are kicked.
     outageGraceMs: 5 * 60 * 1000,
     // R-02: native handshake semaphore (concurrent jobs, waiting queue, per-job timeout).
