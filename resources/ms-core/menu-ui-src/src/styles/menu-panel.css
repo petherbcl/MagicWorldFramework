@@ -37,9 +37,12 @@
 /* Content above the hole's fill shadow (doc pattern). .menu-body (which CONTAINS the hole) is excluded on purpose: it must NOT
    create a stacking context, otherwise the hole's 100vmax fill would paint over the header and footer. */
 .menu-panel > :not(.menu-body) { position: relative; z-index: 1; }
-.menu-panel::before { /* inner filigree line, decorative; sits under content, above the fill */
+.menu-panel::before { /* inner filigree frame, decorative; sits under content, above the fill */
+  /* UI_T_LighthouseGoalBorder_4k (512, kept at 256) as a nine-slice: the corner filigree keeps 48 px, the thin
+     gold lines stretch along the sides. */
   content: ""; position: absolute; inset: 4px; z-index: 1; pointer-events: none;
-  border: 1px solid var(--menu-panel-hairline); border-radius: 2px;
+  border-style: solid; border-width: 0;
+  border-image: url("../assets/panel-frame.webp") 48 / 3rem / 0 stretch;
 }
 .menu-stage.is-closing .menu-panel { animation: menu-fade-out var(--menu-exit) var(--ease-smooth-in) forwards; }
 
@@ -56,14 +59,14 @@
   display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4);
   padding-left: var(--space-12);
 }
-.menu-header__corner {
-  position: absolute; left: 0; top: 0; width: 3rem; height: 3rem;
-  background: url(../assets/frame-corner.svg) center / contain no-repeat;
+.menu-header__corner { /* UI_T_GoldLeaf_HeaderCurlEnd: the game's title curl (same as ms-character and ms-spawn) */
+  position: absolute; left: -0.5rem; top: -0.25rem; width: 4.5rem; height: 4.5rem;
+  background: url("../assets/header-curl.webp") left top / 100% 100% no-repeat;
 }
-.menu-header::after { /* brass rule with gold centre, decorative */
-  content: ""; position: absolute; left: 0; right: 0; bottom: var(--space-2); height: 1px;
-  background: linear-gradient(90deg, var(--color-brass), var(--color-accent-primary) 30%, var(--color-brass));
-  opacity: 0.8;
+.menu-header::after { /* UI_T_TalentTree_LevelDivider, three-slice (curled ends kept), centred on the old rule's line */
+  content: ""; position: absolute; left: 0; right: 0; bottom: calc(var(--space-2) - 0.5rem); height: 1rem;
+  border-style: solid; border-width: 0;
+  border-image: url("../assets/divider.webp") 0 64 fill / 0 2rem / 0 stretch;
 }
 .menu-title {
   margin: var(--space-2) 0 0;
@@ -73,16 +76,20 @@
 .menu-title:focus { outline: none; } /* programmatic focus target on open (not keyboard-operable) */
 
 .menu-close {
+  /* The game's action-item slot: UI_T_ActionItemGoldleaf_4K (frame) over UI_T_ActionItemBack_4K (dark fill). */
   position: relative; flex: none; width: var(--target-min); height: var(--target-min); padding: 0;
   display: grid; place-items: center; cursor: pointer;
-  background: transparent; border: 1px solid var(--color-brass); border-radius: var(--radius-sm);
+  background:
+    url("../assets/close-frame.webp") center / 100% 100% no-repeat,
+    url("../assets/close-back.webp") center / 100% 100% no-repeat;
+  border: 0; border-radius: var(--radius-sm);
   color: var(--color-accent-primary);
   transition: transform var(--duration-fast) var(--ease-smooth), color var(--duration-fast) var(--ease-smooth),
-    border-color var(--duration-fast) var(--ease-smooth), background-color var(--duration-fast) var(--ease-smooth);
+    filter var(--duration-fast) var(--ease-smooth);
 }
 .menu-close svg { width: 1.25rem; height: 1.25rem; }
-.menu-close:hover { border-color: var(--color-accent-primary); color: var(--color-accent-primary-hover); background: rgba(213, 184, 123, 0.08); transform: translateY(var(--hover-lift)); }
-.menu-close:active { background: rgba(213, 184, 123, 0.14); transform: scale(var(--press-scale)); }
+.menu-close:hover { color: var(--color-accent-primary-hover); filter: brightness(var(--hover-brightness)); transform: translateY(var(--hover-lift)); }
+.menu-close:active { filter: brightness(0.95); transform: scale(var(--press-scale)); }
 .menu-close:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 
 /* ---------- body: info column (left) + hole column (right) ---------- */

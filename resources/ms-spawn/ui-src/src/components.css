@@ -85,18 +85,17 @@
 }
 
 .panel-header__corner {
+  /* UI_T_GoldLeaf_HeaderCurlEnd: the game's title curl (same as ms-character, docs/design/game-textures.md). */
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 3rem;
-  height: 3rem;
-  color: var(--color-accent-primary);
+  left: -0.5rem;
+  top: -0.25rem;
+  width: 4.5rem;
+  height: 4.5rem;
+  background: url("./assets/ornaments/header-curl.webp") left top / 100% 100% no-repeat;
 }
 
 .panel-header__corner>svg {
-  display: block;
-  width: 100%;
-  height: 100%;
+  display: none;
 }
 
 .eyebrow {
@@ -120,22 +119,18 @@
   color: var(--color-text-secondary);
 }
 
-/* The hairline is a CSS gradient (as in the mockup); the Divider ornament sits centred on top of it. */
+/* UI_T_TalentTree_LevelDivider as a three-slice border-image (same as ms-character): curled ends kept, line stretched.
+   The Divider SVG stays in the markup (the cover markup is shared with ms-character) but is not drawn. */
 .divider {
-  display: flex;
-  justify-content: center;
-  align-items: center;
   height: 1rem;
   margin: var(--space-4) 0;
-  color: var(--color-accent-primary);
-  background: linear-gradient(90deg, transparent, rgba(133, 113, 80, 0.7) 12%, rgba(133, 113, 80, 0.7) 88%, transparent) center / 100% 1px no-repeat;
+  border-style: solid;
+  border-width: 0;
+  border-image: url("./assets/ornaments/divider.webp") 0 64 fill / 0 2rem / 0 stretch;
 }
 
 .divider>svg {
-  display: block;
-  width: 100%;
-  max-width: 30rem;
-  height: 1rem;
+  display: none;
 }
 
 /* Loading: keep exact dimensions. The idle and busy labels share one grid cell, so the width never changes. */
@@ -500,9 +495,12 @@
 }
 
 .spawn-sep {
-  height: 1px;
+  /* UI_T_PopupOrnamentGL_HorizontalStroke (64x4 gold-leaf stroke), stretched and faded at both ends. */
+  height: 2px;
   margin: var(--space-1) var(--space-2);
-  background: linear-gradient(90deg, transparent, rgba(133, 113, 80, 0.7) 15%, rgba(133, 113, 80, 0.7) 85%, transparent);
+  background: url("./assets/ornaments/stroke.webp") center / 100% 100% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
 }
 
 .spawn-item {
