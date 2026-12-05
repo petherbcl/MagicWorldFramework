@@ -1,6 +1,6 @@
 # ms-core
 
-Framework base do MagicSchoolRP (versão 0.9.0). Gere contas (PostgreSQL, MySQL ou MariaDB através do [ms-sql](../ms-sql/README.md)) com ID numérico, admissão no ecrã de entrada, allowlist externa, chave local, roles e bans. A especificação completa (fluxo, esquema, SQL para a aplicação do formulário, recuperação de contas) está em [docs/MS_CORE.md](../../docs/MS_CORE.md).
+Framework base do MagicSchoolRP (versão 0.11.0). Gere contas (PostgreSQL, MySQL ou MariaDB através do [ms-sql](../ms-sql/README.md)) com ID numérico, admissão no ecrã de entrada, allowlist externa, chave local, roles e bans. A especificação completa (fluxo, esquema, SQL para a aplicação do formulário, recuperação de contas) está em [docs/MS_CORE.md](../../docs/MS_CORE.md).
 
 **Fora do âmbito:** personagens. A criação, a seleção e a persistência (inventário, look e localização) ficam no recurso [ms-character](../ms-character/README.md), que depende do ms-core, abre o lobby de personagens no `ms:playerReady` e associa as personagens ao `userId`.
 
@@ -64,6 +64,71 @@ Events.on("ms:playerReady", ({ playerId, sessionId, userId }) => {
 
 - Os IDs são strings decimais (`"123"`). A lista completa de funções e eventos, com exemplos, está nas secções seguintes.
 
+## Utilitários partilhados (`Utils`, desde a 0.11.0)
+
+Ao contrário do `Core`, o export `Utils` existe **no servidor e no cliente** com o mesmo nome (`shared/utils.js`, declarado em `sharedScripts`, corre antes dos scripts de cada lado). Tipos em [types/utils.d.ts](types/utils.d.ts). O código vai para os clientes: não serve para decisões de autoridade.
+
+```javascript
+const Utils = Exports.get("ms-core", "Utils");
+const closest = Utils.getClosestObject({ x, y, z }, 500); // { handle, coords, distance } ou null
+```
+
+### `Utils.getClosestObject(coords, maxDistance)`
+
+Devolve o objeto mais próximo de `coords` até `maxDistance` centímetros (inclusive), ou `null`. `coords` é uma cópia `{ x, y, z }` da posição do objeto. Lança `TypeError` se `coords` não tiver `x`, `y`, `z` finitos ou se `maxDistance` não for um número finito `>= 0`.
+
+| Lado | O que procura | `handle` | `distance` |
+| --- | --- | --- | --- |
+| Servidor | Objetos criados com `WorldObject.create` (`WorldObjectManager.getAll()`), em **todos** os mundos virtuais | O `WorldObject` | Até à origem do objeto |
+| Cliente | Objetos colocados nos níveis carregados neste cliente (`LevelObjects.near`); não inclui o que é criado em runtime | A chave do objeto (`"<nível>:<ator>"`, a que `LevelObjects.hide` recebe no servidor) | Até ao ponto mais próximo da caixa do objeto (0 dentro dela); `maxDistance` limitado a 20000 |
+
+A API do ArcaneMP não deixa o servidor ver os objetos dos níveis nem o cliente listar os `WorldObject` do servidor, por isso cada lado procura o que conhece. **Não verificado em jogo do lado do cliente.**
+
+### `Utils.getClosestPed(coords, maxDistance?)`
+
+Devolve o ped mais próximo de `coords` até `maxDistance` centímetros (inclusive; por omissão **200**, ou seja 2,0 m), ou `null`. Os jogadores nunca contam como peds, nem as criaturas (`Beast`). Lança `TypeError` com argumentos inválidos.
+
+```javascript
+const near = Utils.getClosestPed(player.position);        // 2 m
+const far = Utils.getClosestPed({ x, y, z }, 1000);       // 10 m
+// servidor: { ped: 1234, coords, distance, kind: "npc" }  → new NPC(near.ped)
+// cliente:  { ped: "GerboldOllivander", coords, distance, kind: "native", type: "Vendor" }
+```
+
+| Lado | O que procura | `ped` |
+| --- | --- | --- |
+| Servidor | `NPC` (`NPCManager`) e `Character` (`CharacterManager`) criados pelo servidor, em **todos** os mundos virtuais; `kind` é `"npc"` ou `"character"` | O id de rede (`number`) |
+| Cliente | NPCs do próprio jogo que estão em jogo neste cliente (`World.scheduledEntities()`, só `spawned` e não excluídos por `setPopulationExclusions`): alunos, vendedores... | O nome no scheduler (`string`), porque estes NPCs não têm id numérico; `type` é o subtipo do jogo |
+
+O cliente não consegue listar os NPC/Character do servidor; para esses, perguntar ao servidor. No cliente a posição é a que o scheduler do jogo indica. **Não verificado em jogo do lado do cliente.**
+
+### `Utils.getNearbyPeds(coords, maxDistance?)`
+
+Todos os peds até `maxDistance` cm (por omissão 200) de `coords`, do mais próximo para o mais afastado: `[{ ped, coords, distance, kind }]` (no cliente também `type`). Mesmas fontes e regras do `getClosestPed`; sem nenhum, devolve `[]`.
+
+### `Utils.getClosestPlayer(coords, maxDistance?, includePlayer?)` e `Utils.getNearbyPlayers(coords, maxDistance?, includePlayer?)`
+
+Só contam jogadores **em jogo** (com personagem, `Core.Players.isInGame`): quarentena, lobby e escolha de spawn ficam de fora. No ArcaneMP a entidade do jogador é o próprio jogador, por isso `ped` é sempre igual ao id de rede. `maxDistance` por omissão 200 cm.
+
+```javascript
+// Servidor: síncrono, procura em todos os mundos virtuais, includePlayer ignorado.
+const closest = Utils.getClosestPlayer(player.position, 300);   // { playerId, playerPed, playerCoords, distance } ou null
+const around = Utils.getNearbyPlayers({ x, y, z }, 1000);       // [{ id, ped, coords, distance }]
+
+// Cliente: o cliente não consegue listar os outros jogadores, por isso pergunta ao servidor e devolve uma Promise.
+const target = await Utils.getClosestPlayer(LocalPlayer.getPosition());          // sem o próprio jogador
+const all = await Utils.getNearbyPlayers(LocalPlayer.getPosition(), 500, true);  // com o próprio jogador
+```
+
+No cliente o servidor decide o que responde (`server/playerQuery.js`, limites em `config.playerQuery`):
+
+- só jogadores em jogo, no **mesmo mundo virtual e mapa** de quem pergunta;
+- quem pergunta tem de estar em jogo e `coords` tem de estar a **50 m** (5000 cm) da sua posição; `maxDistance` é limitado a 5000 e `getNearbyPlayers` devolve no máximo 32;
+- até 10 pedidos seguidos por jogador, depois 1 a cada 200 ms;
+- as posições são as do servidor no momento da resposta.
+
+A Promise rejeita com um `Error` cujo `code` é `RATE_LIMITED`, `INVALID`, `NOT_IN_GAME`, `OUT_OF_RANGE` (do servidor), `TIMEOUT` (sem resposta em 5 s), `TOO_MANY_PENDING` (mais de 32 pedidos à espera) ou `STOPPED` (ms-core parou). Argumentos inválidos rejeitam com `TypeError` sem perguntar ao servidor. **Não verificado em jogo do lado do cliente.**
+
 ## API (`Core`)
 
 Só existe no servidor (`Exports.get("ms-core", "Core")`). Os IDs de conta, sessão, ban e personagem são **strings decimais** (`"123"`); `playerId` é o número temporário do jogo. As funções `get*`, `is*` e `getAll` são síncronas e devolvem cópias. As restantes devolvem uma `Promise`. Os tipos completos estão em [types/core.d.ts](types/core.d.ts).
@@ -73,7 +138,7 @@ As funções que alteram dados recebem o `playerId` de quem as executa (`actorPl
 ### `Core.version`
 
 ```javascript
-Core.version; // "0.9.0"
+Core.version; // "0.11.0"
 ```
 
 ### `Core.Users`

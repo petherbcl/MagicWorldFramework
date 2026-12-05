@@ -65,6 +65,17 @@ describe("custom menu", () => {
     assert.equal(f.sent.find(v => v.name === "ms-core:session").payload.customMenu, false);
   });
 
+  test("session payload carries the validated MS_HIDE_NATIVE_MAP_ICONS flag (default false)", async t => {
+    const off = fixture(t);
+    await off.join(1);
+    const offPayloads = off.sent.filter(v => v.name === "ms-core:session");
+    assert.ok(offPayloads.length > 0 && offPayloads.every(v => v.payload.hideNativeMapIcons === false));
+    const on = fixture(t, { env: { MS_HIDE_NATIVE_MAP_ICONS: "true" } });
+    await on.join(1);
+    const payloads = on.sent.filter(v => v.name === "ms-core:session");
+    assert.ok(payloads.length > 0 && payloads.every(v => v.payload.hideNativeMapIcons === true));
+  });
+
   test("refused requests answer denied NOT_AVAILABLE and never emit ms:menuOpened", async t => {
     const f = fixture(t);
     assert.deepEqual(f.core.menuRequest(9), { ok: false, reason: "NOT_AVAILABLE" }); // no session

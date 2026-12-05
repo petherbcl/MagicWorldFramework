@@ -73,7 +73,9 @@ async function runScenario(name) {
     if(name!=="ms-smoke") return; const core=Exports.get("ms-core","Core");
     const sql=Exports.get("ms-sql","Sql");
     if(!sql || sql.dialect!=="postgres" || !sql.isReady()) throw new Error("Invalid ms-sql export");
-    if(core.version!=="0.9.0" || core.Users.isReady(12345)!==false || await core.Users.hasPermission(12345,"admin")!==false) throw new Error("Invalid core export");
+    if(core.version!=="0.11.0" || core.Users.isReady(12345)!==false || await core.Users.hasPermission(12345,"admin")!==false) throw new Error("Invalid core export");
+    const utils=Exports.get("ms-core","Utils");
+    if(!utils || utils.side!=="server" || typeof utils.getClosestObject!=="function" || utils.getClosestObject({x:0,y:0,z:-9e6},1)!==null || utils.getClosestPed({x:0,y:0,z:-9e6})!==null || utils.getNearbyPeds({x:0,y:0,z:-9e6}).length!==0 || utils.getClosestPlayer({x:0,y:0,z:-9e6})!==null || utils.getNearbyPlayers({x:0,y:0,z:-9e6}).length!==0) throw new Error("Invalid ms-core Utils export");
     if(!core.Menu || core.Menu.enabled!==${scenario.expectMenu === true} || core.Menu.isOpen(1)!==false) throw new Error("Invalid core menu export");
     const characters=Exports.get("ms-character","Characters");
     if(!characters || characters.version!=="0.8.0" || characters.isPlaying(12345)!==false || characters.getSelected(12345)!==null) throw new Error("Invalid character export");

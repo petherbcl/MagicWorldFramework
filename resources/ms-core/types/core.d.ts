@@ -1,4 +1,4 @@
-/** ms-core 0.9.0 server-only API. BIGINT public IDs use decimal strings for precision. */
+/** ms-core 0.11.0 server-only API (the shared `Utils` export is typed in utils.d.ts). BIGINT public IDs use decimal strings for precision. */
 export type PublicId = string;
 export type SessionStatus = "connecting" | "identifying" | "registering" | "awaitingCredentialStorage" |
   "checkingAccess" | "awaitingApproval" | "waitingForWorld" | "ready" | "closed";

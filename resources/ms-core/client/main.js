@@ -67,11 +67,39 @@ function applyPopulation(population) {
     World.setPopulationDensity(population.density);
   } catch (error) { console.log("[ms-core] population switch failed: " + (error && error.message || error)); }
 }
+// Native map icons (MS_HIDE_NATIVE_MAP_ICONS, ms-core 0.10.0). Hides every category of the game's own icons (shops, Floo Flames,
+// collectibles, quests...) on the map and the minimap; a category rule also covers icons the game registers later and the few it
+// registers without an id. Script blips, player blips and the player's own waypoint are untouched, and fast travel still works.
+// Hide rules belong to this resource and go when it stops or the player disconnects. `hiddenMapCategories` is what this script
+// hid, so it is applied on every session message (idempotent) and a payload with the flag off gives exactly those back.
+const hiddenMapCategories = new Set();
+function hideNativeMapIcons() {
+  let categories;
+  try { categories = MapIcons.categories(); }
+  catch (error) { console.log("[ms-core] map icon categories failed: " + (error && error.message || error)); return; }
+  if (!Array.isArray(categories)) return;
+  for (const category of categories) {
+    if (typeof category !== "string" || hiddenMapCategories.has(category)) continue;
+    try { MapIcons.setHidden(category, true); hiddenMapCategories.add(category); }
+    catch (error) { console.log("[ms-core] map icon category '" + category + "' hide failed: " + (error && error.message || error)); }
+  }
+}
+function showNativeMapIcons() {
+  for (const category of [...hiddenMapCategories]) {
+    try { MapIcons.setHidden(category, false); hiddenMapCategories.delete(category); }
+    catch (error) { console.log("[ms-core] map icon category '" + category + "' show failed: " + (error && error.message || error)); }
+  }
+}
+function applyMapIcons(hide) {
+  if (hide === true) hideNativeMapIcons();
+  else if (hiddenMapCategories.size > 0) showNativeMapIcons();
+}
 function show(state) {
   if (state.sessionId !== retrySessionId) { retrySessionId = state.sessionId; viewAttempt = 0; }
   lastState = state;
   menuCustom = state.customMenu === true;   // before the holds are applied below
   applyPopulation(state.population);
+  applyMapIcons(state.hideNativeMapIcons);
   if (state.status === "ready") {
     closeView();
     LocalPlayer.restorePlayerInput();
@@ -623,6 +651,9 @@ Events.on("resourceStop", name => {
   if (!collisionWanted) setCollision(true);
   closeView();
   try { World.setAmbientPopulation(false); World.setPopulationDensity(1); } catch (error) { /* resource is stopping */ }
+  // The engine drops this resource's hide rules on stop anyway; reset() makes it explicit (ms-core sets no labels).
+  try { MapIcons.reset(); } catch (error) { /* resource is stopping */ }
+  hiddenMapCategories.clear();
   LocalPlayer.restorePlayerInput();
   setLockedPages([]);
   Game.setPauseMenuEnabled(true);

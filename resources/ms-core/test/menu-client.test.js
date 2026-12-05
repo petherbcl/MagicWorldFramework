@@ -19,7 +19,8 @@ const STATE = {
   clock: { h: 14, m: 35 }, playtime: { totalMinutes: 4325, sessionMinutes: 47 }, stats: [{ id: "lastSession", value: "2026-12-01T21:30:00.000Z" }],
 };
 
-function harness({ createView = null, previewId = 7, previewThrows = false, labels = {}, destroyViewThrows = false, emitServerThrows = false, foreign = {} } = {}) {
+function harness({ createView = null, previewId = 7, previewThrows = false, labels = {}, destroyViewThrows = false, emitServerThrows = false, foreign = {},
+  mapCategories = ["fasttravel", "locationshogsmeade"], mapIcons = {} } = {}) {
   const calls = [], handlers = {}, viewHandlers = new Map(), keys = [], logs = [];
   let timers = [], nextTimer = 1, now = 10000, nextView = 1;
   const alive = new Set();
@@ -67,6 +68,12 @@ function harness({ createView = null, previewId = 7, previewThrows = false, labe
       pauseMenuState: () => ({ enabled: true, locked: false, holders: [] }),
     },
     World: { setAmbientPopulation: () => {}, setPopulationDensity: () => {} },
+    // `mapIcons.categoriesThrows` / `mapIcons.failing` (category names whose setHidden throws) model engine failures.
+    MapIcons: {
+      categories: () => { rec("mapCategories"); if (mapIcons.categoriesThrows) throw new Error("boom"); return mapCategories; },
+      setHidden: (target, hidden) => { rec("mapHidden", target, hidden); if ((mapIcons.failing || []).includes(target)) throw new Error("boom"); },
+      reset: () => rec("mapReset"),
+    },
   };
   vm.runInNewContext(SOURCE, sandbox, { filename: "client/main.js" });
   const advance = ms => {
@@ -599,4 +606,52 @@ test("a throwing Game.setPauseMenuEnabled fails the hand-off and never escapes",
   const h = harness(); h.session(HELD);
   h.fire("ms-core:menu:availability", AVAIL); h.press(); h.page("ms-menu:ready"); h.fire("ms-core:menu:state", STATE);
   assert.doesNotThrow(() => h.page("ms-menu:action", { id: "map" }));
+});
+
+// ---- Native map icons (MS_HIDE_NATIVE_MAP_ICONS, ms-core 0.10.0) ----------------------------------------------------------------
+test("map icons: flag off (or missing) never touches MapIcons", () => {
+  const h = harness();
+  h.session({ ...SESSION, hideNativeMapIcons: false });
+  h.session(SESSION);
+  same(h.named("mapCategories", "mapHidden", "mapReset"), []);
+});
+test("map icons: flag on hides every category once, also before ready, and repeated payloads do not repeat it", () => {
+  const h = harness();
+  h.session({ ...SESSION, status: "registering", hideNativeMapIcons: true });
+  same(h.names("mapHidden"), [["fasttravel", true], ["locationshogsmeade", true]]);
+  h.clear();
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  same(h.names("mapHidden"), []);
+});
+test("map icons: a later payload with the flag off gives back exactly what was hidden", () => {
+  const h = harness();
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  h.clear();
+  h.session({ ...SESSION, hideNativeMapIcons: false });
+  same(h.names("mapHidden"), [["fasttravel", false], ["locationshogsmeade", false]]);
+  h.clear();
+  h.session({ ...SESSION, hideNativeMapIcons: false });
+  same(h.named("mapCategories", "mapHidden"), []);
+});
+test("map icons: failures are logged, never block the session flow, and a failed category is retried on the next payload", () => {
+  const broken = harness({ mapIcons: { categoriesThrows: true } });
+  broken.session({ ...SESSION, hideNativeMapIcons: true });
+  assert.ok(broken.logs.some(line => line.includes("map icon categories failed")));
+  assert.ok(broken.names("restoreInput").length > 0);
+  const failing = { failing: ["fasttravel"] };
+  const h = harness({ mapIcons: failing });
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  assert.ok(h.logs.some(line => line.includes("'fasttravel' hide failed")));
+  failing.failing = [];
+  h.clear();
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  same(h.names("mapHidden"), [["fasttravel", true]]);
+});
+test("map icons: resource stop resets this resource's rules; another resource's stop does not", () => {
+  const h = harness();
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  h.fire("resourceStop", "other");
+  same(h.named("mapReset"), []);
+  h.fire("resourceStop", "ms-core");
+  same(h.named("mapReset"), [["mapReset"]]);
 });

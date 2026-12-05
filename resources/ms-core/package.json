@@ -1,6 +1,6 @@
 {
   "name": "ms-core",
-  "version": "0.9.0",
+  "version": "0.11.0",
   "private": true,
   "description": "MagicSchoolRP accounts, numeric registration IDs and external allowlist",
   "engines": {
@@ -16,6 +16,9 @@
     "serverScripts": [
       "server/main.js"
     ],
+    "sharedScripts": [
+      "shared/utils.js"
+    ],
     "clientScripts": [
       "client/main.js"
     ],
@@ -26,7 +29,8 @@
       "client/menu/**"
     ],
     "exports": [
-      "Core"
+      "Core",
+      "Utils"
     ],
     "resourceDependencies": [
       "ms-sql"

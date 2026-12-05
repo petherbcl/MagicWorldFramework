@@ -38,7 +38,8 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     game.send(s.player, "ms-core:session", { sessionId: s.sessionId, status: s.status, serverKey: config.serverKey,
       userId: s.userId, allowlist: s.user?.allowlist || null, formUrl: formUrl(s.userId),
       lockedMenuPages: config.lockedMenuPages || [], disabledGameMenus: config.disabledGameMenus || [],
-      population: config.population || null, customMenu: config.customMenu === true });
+      population: config.population || null, customMenu: config.customMenu === true,
+      hideNativeMapIcons: config.hideNativeMapIcons === true });
     if (s.status === "awaitingCredentialStorage" && s.newCredential) {
       game.send(s.player, "ms-core:credential", { sessionId: s.sessionId, serverKey: config.serverKey, credential: s.newCredential });
     }
@@ -272,7 +273,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     try { if (e.noCollision.size) applyNoCollision(s, false); } catch { /* player already gone */ }
   }
   const api = Object.freeze({
-    version: "0.9.0",
+    version: "0.11.0",
     Menu: menu.api,
     Users: Object.freeze({
       get: id => sessions.has(id) ? clone(snapshot(sessions.get(id))) : null,

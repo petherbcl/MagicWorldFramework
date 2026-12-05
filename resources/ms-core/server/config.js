@@ -107,6 +107,8 @@ function loadConfig(env = process.env, options = {}) {
     menu: MENU,
     // Ambient NPC crowd (students, townsfolk, seat fillers), applied by each client once the session starts.
     population: Object.freeze({ ambient: boolean(env, "MS_AMBIENT_POPULATION", true), density: density(env, "MS_POPULATION_DENSITY", 1) }),
+    // Hide every native map/minimap icon (shops, Floo Flames, collectibles, quests...), applied by each client (ms-core 0.10.0).
+    hideNativeMapIcons: boolean(env, "MS_HIDE_NATIVE_MAP_ICONS", false),
     lockedMenuPages: parseMenuPages(env.MS_LOCKED_MENU_PAGES === undefined ? DEFAULT_LOCKED_MENU_PAGES : env.MS_LOCKED_MENU_PAGES),
     approvalTimeoutMs: integer(env, "MS_APPROVAL_TIMEOUT_SECONDS", 1800, 60, 86400) * 1000,
     accessPollMs: integer(env, "MS_ACCESS_POLL_SECONDS", 5, 1, 60) * 1000,
@@ -115,6 +117,8 @@ function loadConfig(env = process.env, options = {}) {
     outageGraceMs: 5 * 60 * 1000,
     // R-02: native handshake semaphore (concurrent jobs, waiting queue, per-job timeout).
     admission: Object.freeze({ concurrency: 3, maxQueue: 256, taskTimeoutMs: 15000 }),
+    // Client Utils player queries (0.11.0): per-player bucket, radius cap and how far from the requester the coords may be (cm).
+    playerQuery: Object.freeze({ burst: 10, refillMs: 200, maxDistance: 5000, maxOffset: 5000, maxResults: 32 }),
     quarantineWorldBase: 3000000000,
     spawn: { position: { x: 385396, y: -480395.75, z: -77138.5 }, yaw: -126.9 },
     rolePermissions: { player: ["users.metadata.self"],

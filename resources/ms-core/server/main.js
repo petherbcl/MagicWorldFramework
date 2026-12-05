@@ -6,6 +6,8 @@ const { createGameAdapter } = require("./game");
 const { CoreError } = require("./validation");
 const { createSemaphore } = require("./semaphore");
 const { createBucket } = require("./bucket");
+const { createPlayerQuery } = require("./playerQuery");
+const { createUtils, runtimeFromGlobals, PLAYER_QUERY_EVENT, PLAYER_RESULT_EVENT } = require("../shared/utils");
 let core, repository, game, config, tickTimer, ready = false;
 const calls = new Map();
 const STARTUP_DB_WAIT_MS = 10000;
@@ -59,7 +61,7 @@ Events.on("playerConnect", player => {
 });
 Events.on("loadingFinished", player => { if (open() && core.api.Users.get(player.id)) safe(player, () => core.loaded(player.id)); });
 Events.on("playerDisconnect", player => {
-  calls.delete(player.id); menuBuckets.delete(player.id); menuClosedBuckets.delete(player.id); menuDrops.delete(player.id); if (core) core.disconnect(player.id).catch(() => console.error("[ms-core] disconnect persistence failed"));
+  playerQuery?.forget(player.id); calls.delete(player.id); menuBuckets.delete(player.id); menuClosedBuckets.delete(player.id); menuDrops.delete(player.id); if (core) core.disconnect(player.id).catch(() => console.error("[ms-core] disconnect persistence failed"));
 });
 Events.onClient("ms-core:sync", player => {
   if (!open() || !core.api.Users.get(player.id)) return;
@@ -120,10 +122,31 @@ Events.onClient("ms-core:menu:open", (player, payload) => menuIngress("open", pl
 }));
 Events.onClient("ms-core:menu:action", (player, payload) => menuIngress("action", player, payload, () => core.menuAction(player.id, payload)));
 Events.onClient("ms-core:menu:closed", (player, payload) => menuIngress("closed", player, payload, () => core.menuClosed(player.id, payload)));
+// Shared Utils (0.11.0). Registered here on the server, not by shared/utils.js, because only the core knows who is in game:
+// players count only once they entered the game with a character. Without a core (database down) no player is in game.
+const inGame = id => core?.api.Players.isInGame(id) === true;
+let playerQuery = null;
+function registerUtils() {
+  const runtime = runtimeFromGlobals({ ExecutionEnvironment, WorldObjectManager, NPCManager, CharacterManager, PlayerManager });
+  if (!runtime) { console.error("[ms-core] Utils not registered: native object API missing"); return; }
+  runtime.isPlayerEligible = player => inGame(player.id);
+  if (!Exports.register("Utils", createUtils(runtime))) console.error("[ms-core] Utils export registration failed");
+}
+// The client cannot list other players: its getClosestPlayer/getNearbyPlayers ask here (server/playerQuery.js decides).
+Events.onClient(PLAYER_QUERY_EVENT, (player, payload) => {
+  try {
+    if (!playerQuery) return;
+    const reply = playerQuery.handle(player, payload);
+    if (reply) player.emit(PLAYER_RESULT_EVENT, JSON.stringify(reply));
+  } catch { console.error("[ms-core] player query failed"); }
+});
 Events.on("chatCommand", (player, message, command) => { if (open() && ["id", "registo"].includes(command)) safe(player, () => core.sync(player.id)); });
 Events.on("resourceStart", async name => {
   if (name !== "ms-core") return;
   config = loadConfig();
+  // Before the database: objects and peds do not need it, and a query from a player who is not in game is refused anyway.
+  try { registerUtils(); } catch (error) { console.error("[ms-core] Utils not registered: " + (error.message || error.name)); }
+  playerQuery = createPlayerQuery({ config: config.playerQuery, listPlayers: () => PlayerManager.getAll(), isInGame: inGame, now: Date.now });
   try {
     if (!sqlApi()) { console.error("[ms-core] the ms-sql export is unavailable (is ms-sql started?); admissions remain closed"); return; }
     try { await sqlApi().awaitConnection(STARTUP_DB_WAIT_MS); }
@@ -152,6 +175,6 @@ Events.on("resourceStop", async name => {
   if (name !== "ms-core") return;
   ready = false; if (tickTimer) clearInterval(tickTimer);
   if (menuTimer) { clearInterval(menuTimer); menuTimer = null; }
-  menuBuckets.clear(); menuClosedBuckets.clear(); menuDrops.clear();
+  menuBuckets.clear(); menuClosedBuckets.clear(); menuDrops.clear(); playerQuery?.clear(); playerQuery = null;
   if (core) await core.stop();
 });

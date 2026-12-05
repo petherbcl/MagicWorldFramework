@@ -48,6 +48,13 @@ test("MS_CUSTOM_MENU defaults to true and accepts only exact true/false", () => 
   assert.equal(loadConfig({ MS_CUSTOM_MENU: "false" }).customMenu, false);
   for (const bad of ["1", "yes", "True", " true"]) assert.throws(() => loadConfig({ MS_CUSTOM_MENU: bad }), /Invalid MS_CUSTOM_MENU/);
 });
+test("MS_HIDE_NATIVE_MAP_ICONS defaults to false and accepts only exact true/false", () => {
+  assert.equal(loadConfig({}).hideNativeMapIcons, false);
+  assert.equal(loadConfig({ MS_HIDE_NATIVE_MAP_ICONS: "" }).hideNativeMapIcons, false);
+  assert.equal(loadConfig({ MS_HIDE_NATIVE_MAP_ICONS: "true" }).hideNativeMapIcons, true);
+  assert.equal(loadConfig({ MS_HIDE_NATIVE_MAP_ICONS: "false" }).hideNativeMapIcons, false);
+  for (const bad of ["1", "yes", "True", " true"]) assert.throws(() => loadConfig({ MS_HIDE_NATIVE_MAP_ICONS: bad }), /Invalid MS_HIDE_NATIVE_MAP_ICONS/);
+});
 test("menu constants and the config are frozen", () => {
   const config = loadConfig({});
   assert.deepEqual(config.menu, { openMinIntervalMs: 300, ingressBurst: 6, ingressRefillMs: 500, closedBurst: 4, closedRefillMs: 500, refreshMs: 1000, maxOpenMs: 600000, hintDelayMs: 700, hintDurationMs: 6000 });
