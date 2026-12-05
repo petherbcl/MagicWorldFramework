@@ -93,6 +93,8 @@
   position: fixed; z-index: 13; right: var(--hud-safe); top: 50%; width: var(--hud-panel-w); max-height: calc(100vh - 2 * var(--hud-safe));
   display: flex; flex-direction: column; transform: translateY(-50%);
   background: var(--hud-scrim); border: 1px solid var(--color-brass); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+  /* Same frame as the ESC menu panel: UI_T_LighthouseGoalBorder_4k as a nine-slice (corners 48 px of 256, at 2 rem). */
+  border-image: url("../../assets/ornaments/panel-frame.webp") 48 / 2rem / 0 stretch;
   animation: edit-panel-in var(--hud-enter) var(--ease-smooth-out) both;
 }
 /* Moved by the user (drag on the header or the handle with arrows): free position, no centring transform or entry animation. */
@@ -106,7 +108,16 @@
 .edit-panel__move:hover { color: var(--color-text-primary); border-color: var(--color-brass); }
 .edit-panel__move:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .is-leaving .edit-panel { animation: edit-panel-out var(--hud-exit) var(--ease-smooth-in) forwards; pointer-events: none; }
-.edit-panel__head { padding: var(--space-4) var(--space-5) var(--space-3); border-bottom: 1px solid var(--hud-hairline); }
+.edit-panel__head { padding: var(--space-5) var(--space-5) var(--space-4) 3.75rem; }
+.edit-panel__head::before { /* UI_T_GoldLeaf_HeaderCurlEnd: the title curl of every panel title (inside the frame's corner) */
+  content: ""; position: absolute; left: var(--space-4); top: var(--space-4); width: 2.75rem; height: 2.75rem; pointer-events: none;
+  background: url("../../assets/ornaments/header-curl.webp") left top / 100% 100% no-repeat;
+}
+.edit-panel__head::after { /* UI_T_TalentTree_LevelDivider, three-slice, in place of the old hairline */
+  content: ""; position: absolute; left: var(--space-3); right: var(--space-3); bottom: -0.5rem; height: 1rem; pointer-events: none;
+  border-style: solid; border-width: 0;
+  border-image: url("../../assets/ornaments/divider.webp") 0 64 fill / 0 2rem / 0 stretch;
+}
 .edit-panel__title {
   margin: 0; font: var(--font-weight-semibold) var(--font-size-xl) / 1.2 var(--font-family-display);
   letter-spacing: var(--letter-spacing-title); text-transform: uppercase; color: var(--color-text-accent);

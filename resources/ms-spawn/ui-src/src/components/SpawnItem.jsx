@@ -43,12 +43,14 @@ export default function SpawnItem({ name, kind = "config", icon, selected = fals
           onLoad={() => settle("ok")} onError={() => settle("fail")} />}
         <span className="spawn-item__ring" />
       </span>
-      <span className="spawn-item__name">{name}</span>
-      <span className="spawn-item__slot" aria-hidden="true">
-        <IconSpinner className="spawn-item__spin" />
-        <IconCheck className="spawn-item__check" />
+      <span className="spawn-item__name">
+        <span>{name}</span>
+        <div className="spawn-item__status">
+          <IconSpinner className="spawn-item__spin" />
+          <IconCheck className="spawn-item__check" />
+        </div>
       </span>
-      <span className="spawn-item__progress" aria-hidden="true" />
+      <span className="spawn-item__slot" aria-hidden="true"></span>
     </button>
   );
 }

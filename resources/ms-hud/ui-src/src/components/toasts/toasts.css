@@ -17,27 +17,32 @@
 .ms-toasts[data-anchor="tc"] { top: calc(var(--hud-safe) + var(--dy)); left: 50%; margin-left: var(--dx); --tx: -50%; --ox: center; --oy: top; --dir: -1; }
 .ms-toasts[data-anchor="bc"] { bottom: calc(var(--hud-safe) + var(--dy)); left: 50%; margin-left: var(--dx); --tx: -50%; --ox: center; --oy: bottom; --dir: 1; }
 
-.ms-toasts__list { display: grid; gap: var(--hud-toast-gap); align-content: start; }
+.ms-toasts__list { display: grid; gap: calc(var(--hud-toast-gap) + 1rem); align-content: start; } /* room for the gold-leaf ends and the time bar between toasts */
 
 .ms-toast {
-  --tc: #3f5f78; --ms: 5000ms; --ink: #2e2416; --ink-soft: #5a4a33;
+  --tc: #86D3E3; --ms: 5000ms; --ink: var(--color-text-primary); --ink-soft: var(--color-text-secondary);
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr);
-  /* Parchment art (UI_T_FG_ActiveQuestBack, 512x128) stretched over the whole toast; the padding keeps the text inside its torn edge. */
-  padding: calc(var(--space-3) + 0.5rem) calc(var(--space-4) + 1.25rem) calc(var(--space-3) + 0.5rem) calc(var(--space-3) + 1.25rem);
-  background: url("../../assets/toasts/toast-back.png") center / 100% 100% no-repeat;
-  filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.5)); color: var(--ink);
+  /* The game's notification: a dark band that fades out to the left, between the gold-leaf top
+     (UI_T_NotificationGoldLeafWShadow_Top, 512x64, curl on the right) and bottom (…_Bottom, 512x32) drawn by ::before
+     and ::after as three-slice border-images (the curled right ends keep their shape, the lines stretch). */
+  padding: calc(var(--space-3) + 1rem) calc(var(--space-4) + 0.5rem) calc(var(--space-3) + 0.625rem) var(--space-4);
+  background: linear-gradient(90deg, rgb(11 20 28 / 0.8), rgb(11 20 28 / 0.9) 30%, rgb(11 20 28 / 0.94)); /* >= 0.8 under the text: 4.5:1 even over a bright sky */
+  color: var(--ink);
   animation: ms-toast-in var(--hud-enter) var(--ease-smooth-out) backwards;
 }
-.ms-toast[data-type="success"] { --tc: #3d6b34; }
-.ms-toast[data-type="warning"] { --tc: #8a5a14; }
-.ms-toast[data-type="error"] { --tc: #8e2a22; }
+.ms-toast::before, .ms-toast::after { content: ""; position: absolute; left: 0; right: 0; pointer-events: none; border-style: solid; border-width: 0; }
+.ms-toast::before { top: -0.25rem; height: 2rem; border-image: url("../../assets/toasts/goldleaf-top.webp") 0 160 0 16 fill / 0 5rem 0 0.5rem / 0 stretch; }
+.ms-toast::after { bottom: -0.5rem; height: 1rem; border-image: url("../../assets/toasts/goldleaf-bottom.webp") 0 96 0 32 fill / 0 3rem 0 1rem / 0 stretch; }
+.ms-toast[data-type="success"] { --tc: #8FD18A; }
+.ms-toast[data-type="warning"] { --tc: #E8B65A; }
+.ms-toast[data-type="error"] { --tc: #F08A78; }
 .ms-toast__title { margin: 0; font: var(--font-weight-semibold) var(--font-size-md) / 1.25 var(--font-family-display); letter-spacing: 0.04em; color: var(--ink); overflow-wrap: anywhere; }
 .ms-toast__text { margin: 0; font-size: 0.9375rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
-.ms-toast strong { font-weight: 700; color: #1c1409; }
+.ms-toast strong { font-weight: 700; color: var(--color-accent-primary-hover); }
 .ms-toast__title + .ms-toast__text { margin-top: var(--space-1); color: var(--ink-soft); }
 /* Magic time bar: hangs just below the parchment (not on it), a glowing thread that burns down towards its left end. */
 .ms-toast__bar {
-  position: absolute; left: 1.25rem; right: 1.25rem; bottom: -0.55rem; height: 3px; border-radius: 3px;
+  position: absolute; left: 1.25rem; right: 4rem; bottom: -0.9rem; height: 3px; border-radius: 3px;
   background: linear-gradient(90deg, transparent, var(--tc) 25%, #ffe9a8 85%, #fffbe8);
   box-shadow: 0 0 6px 1px var(--tc), 0 0 14px 2px rgb(255 226 150 / 0.55);
   transform-origin: left center;
@@ -48,7 +53,7 @@
 @keyframes ms-toast-in { from { opacity: 0; transform: translateY(calc(var(--hud-rise) * var(--dir, -1))); } }
 @keyframes ms-toast-out { to { opacity: 0; transform: translateX(var(--hud-rise)); } }
 /* Sparks ride the burning tip: same box as the bar, slid left by its own width over the same time, so its right edge is the tip. */
-.ms-toast__sparks { position: absolute; left: 1.25rem; right: 1.25rem; bottom: -0.55rem; height: 3px; pointer-events: none; animation: ms-toast-spark-move var(--ms) linear forwards; }
+.ms-toast__sparks { position: absolute; left: 1.25rem; right: 4rem; bottom: -0.9rem; height: 3px; pointer-events: none; animation: ms-toast-spark-move var(--ms) linear forwards; }
 .ms-toast__sparks::before {
   content: ""; position: absolute; right: 0; top: 50%; width: 11px; height: 11px; margin: -5.5px -5.5px 0 0; border-radius: 50%;
   background: radial-gradient(circle, #fffef2 0 18%, #ffe9a8 38%, rgb(255 226 150 / 0) 72%);

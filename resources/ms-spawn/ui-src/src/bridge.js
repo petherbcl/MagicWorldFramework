@@ -145,7 +145,7 @@ const REJECT_NOTICE = "O servidor rejeitou este local. Escolhe outro local e ten
 const LOST_NOTICE = "Perdeste a ligação à sessão. Volta a entrar no servidor para continuares.";
 const camera = { position: { x: 0, y: 0, z: 0 }, rotation: { pitch: 0, yaw: 0, roll: 0 } };
 // [id, name, icon]: dev-only placeholder images served by vite.config.js (src/dev/icons/); not shipped, not game data.
-const BASE = [["hogsmeade", "Hogsmeade", "dev-hogsmeade.svg"], ["hogwarts-gates", "Portões de Hogwarts", "dev-gates.svg"], ["feldcroft", "Feldcroft", "dev-feldcroft.svg"]];
+const BASE = [["hogsmeade", "Hogsmeade", "dev-hogsmeade.svg"], ["hogwarts-gates", "Portões de Hogwarts", "dev-gates.svg"], ["gryffindor", "Grifinória", "gryffindor.png"]];
 const MORE = ["Lago de Hogwarts", "Floresta Proibida", "Cais de Hogsmeade", "Torre de Astronomia", "Pátio das Estufas",
   "Cabana do Guarda-Caça", "Ponte de Madeira", "Vale de Poidh", "Ruínas do Norte"];
 // `icons` off = no `icon` at all (pin everywhere); `missing` = every `icon` names a file that does not exist (fallback to the pin).

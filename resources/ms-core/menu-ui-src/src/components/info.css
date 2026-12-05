@@ -33,7 +33,10 @@
 
 /* Character block */
 .menu-char { display: grid; grid-template-columns: var(--menu-crest) minmax(0, 1fr); gap: var(--space-4); align-items: center; }
-.menu-char__crest { width: var(--menu-crest); height: auto; }
+.menu-char__crest { /* crest inside the game's hexagon (UI_T_PlayerLevelHex), drawn as the img's own padded background */
+  width: var(--menu-crest); height: auto; box-sizing: border-box; padding: 16%;
+  background: url("../assets/level-hex.webp") center / contain no-repeat;
+}
 .menu-char__crest--dim { opacity: 0.5; }
 .menu-char__name {
   margin: 0 0 var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
