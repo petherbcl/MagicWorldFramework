@@ -39,7 +39,7 @@ let toastId = 0;
 
 const open = () => emit("open", {
   identity: state.identity, clock: state.clock, money: state.money, hiddenWidgets: state.hiddenWidgets,
-  layout: state.layout, layoutSource: "default", labels: { edit: "F6", toggle: "F7" },
+  layout: state.layout, layoutSource: "default", labels: { edit: "F6" },
 });
 
 const scenarios = {
@@ -50,7 +50,7 @@ const scenarios = {
   toast: (type = "info", text = "Mensagem de exemplo.", title = null, ms) =>
     emit("toast", { id: ++toastId, type, title, text, ms: ms ?? TOAST_MS[type] }),
   widgets: hidden => { state.hiddenWidgets = hidden; emit("widgets", { hidden }); },
-  hide: () => { state.hidden = true; emit("visibility", { hidden: true, keyLabel: "F7" }); },
+  hide: () => { state.hidden = true; emit("visibility", { hidden: true, hint: true }); },
   show: () => { state.hidden = false; emit("visibility", { hidden: false }); },
   editor: (isOpen = true, reason = "USER") => emit("editor", isOpen ? { open: true } : { open: false, reason }),
   layout: layout => { state.layout = layout; emit("layout", { layout, source: "saved" }); },
@@ -71,13 +71,13 @@ const scenarios = {
   frozenClock: () => scenarios.clock(21, 45, 0),
   minute: () => scenarios.clock(state.clock.m === 59 ? (state.clock.h + 1) % 24 : state.clock.h, (state.clock.m + 1) % 60, state.clock.scale),
   midnight: () => scenarios.clock(23, 59, 60), // scale 60: the minute turns every second, wraps to 00:00 by itself
-  hideKey: label => { state.hidden = true; emit("visibility", { hidden: true, ...(label === undefined ? { keyLabel: "F7" } : label === null ? {} : { keyLabel: label }) }); },
+  hideKey: hint => { state.hidden = true; emit("visibility", hint === false ? { hidden: true } : { hidden: true, hint: true }); },
   hiddenWidgets: ids => scenarios.widgets(ids), // e.g. ["identity", "clock"]
   states: () => Object.keys(HEALTH), // names accepted by health(): ok, ok-partial, low, critical, down, dead
   fall: () => { scenarios.health("ok"); setTimeout(() => emit("health", { hp: 40, max: 100, downed: false, dead: false }), 400); },
   pending: () => emit("open", { // reopen with no health reading yet (the placeholder) until health() is called
     identity: state.identity, clock: state.clock, money: state.money, hiddenWidgets: state.hiddenWidgets,
-    layout: state.layout, layoutSource: "default", labels: { edit: "F6", toggle: "F7" },
+    layout: state.layout, layoutSource: "default", labels: { edit: "F6" },
   }),
 };
 

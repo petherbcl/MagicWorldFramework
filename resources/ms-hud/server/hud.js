@@ -5,7 +5,7 @@ const layoutLib = require("./layout");
 const { createBucket } = require("./bucket");
 const { HudError, HOUSES, check, publicId, notifyInput, moneyInput, widgetInput, ownerInput, playerIdInput, HIDEABLE_WIDGETS } = require("./validation");
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const CLOSE_REASONS = Object.freeze(["SESSION_ENDED", "SESSION_LOST", "STOPPED", "PAGE_TIMEOUT", "CLIENT_FAILED", "INTERNAL_ERROR"]);
 const FAILED_STAGES = Object.freeze(["page", "native", "client"]);
 const SAVE_GAP_MS = 1000; // at most one save per second per player (plan 4.3)
@@ -135,7 +135,7 @@ function createHud({ config, repository, core, characters, world, game, emit = (
     deliver(s, "ms-hud:widgets", { hidden });
   }
 
-  // --- whole-HUD suppression (menus and scenes): hidden while any owner holds it, separate from the player's own F7 toggle ---
+  // --- whole-HUD suppression (menus and scenes): hidden while any owner holds it, separate from the player's own /hud toggle ---
   function flushSuppress(s) {
     if (s.status !== "active") return;
     const hidden = s.suppressBy.size > 0;
@@ -185,7 +185,7 @@ function createHud({ config, repository, core, characters, world, game, emit = (
       s.widgetsSent = widgetsKey(hiddenWidgets(s));
       if (!deliver(s, "ms-hud:open", { v: 1, identity: { name: s.identity.name, house: s.identity.house, role: s.identity.role }, clock: reading,
         money: s.money, hiddenWidgets: hiddenWidgets(s), layout: s.layout, layoutSource: s.layoutSource,
-        keys: { edit: config.keys.edit, toggle: config.keys.toggle }, native: { hide: [...config.nativeHide], keep: [...config.nativeKeep] } })) {
+        keys: { edit: config.keys.edit }, native: { hide: [...config.nativeHide], keep: [...config.nativeKeep] } })) {
         close(s, "SESSION_LOST", "no"); return false;
       }
       s.openSentAt = clock();
@@ -237,6 +237,15 @@ function createHud({ config, repository, core, characters, world, game, emit = (
     let count = 0;
     for (const s of [...sessions.values()]) if (s.sessionId === sessionId) { close(s, "SESSION_ENDED", "yes"); count++; }
     return count;
+  }
+
+  // /hud chat command (0.3.0): asks the client to flip the player's own hidden state. The client owns that state (it is not
+  // persisted and is independent of setHidden); the server only checks that there is a live, active HUD to send it to.
+  function toggle(playerId) {
+    const s = sessions.get(playerId);
+    if (!s || s.status !== "active") return false;
+    if (!valid(s)) { lose(s); return false; }
+    return deliver(s, "ms-hud:toggle", {});
   }
 
   // playerDisconnect: the client is gone, nothing is sent.
@@ -381,7 +390,7 @@ function createHud({ config, repository, core, characters, world, game, emit = (
   });
 
   // Hides or shows the WHOLE HUD for a player on behalf of `owner` (a resource name). Several owners can hold it; the HUD
-  // is back when the last one lets go. The player's own F7 hide is independent. Not persisted, gone with the session.
+  // is back when the last one lets go. The player's own /hud hide is independent. Not persisted, gone with the session.
   const setHidden = safeApi((playerId, owner, hidden, options) => {
     playerIdInput(playerId);
     if (!running) return { ok: false, code: "NOT_READY" };
@@ -447,7 +456,7 @@ function createHud({ config, repository, core, characters, world, game, emit = (
   }
 
   const api = Object.freeze({ version: VERSION, isReady, notify, setMoney, getMoney, setWidgetHidden, setHidden });
-  return { api, open, opened, save, failed, sessionEnded, disconnect, stop, tick, has: playerId => sessions.has(playerId) };
+  return { api, open, opened, save, failed, sessionEnded, disconnect, toggle, stop, tick, has: playerId => sessions.has(playerId) };
 }
 
 module.exports = { createHud, VERSION };

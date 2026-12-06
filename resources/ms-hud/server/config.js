@@ -10,12 +10,11 @@ class HudConfigError extends Error {
 }
 const fail = (code, detail) => { throw new HudConfigError(code, detail); };
 
-// P5: shortcut keys come from an allow-list (letters, digits, arrows, space, enter, tab collide with gameplay and chat).
+// P5: the shortcut key comes from an allow-list (letters, digits, arrows, space, enter, tab collide with gameplay and chat).
 const KEY_PATTERN = /^(f[5-8]|(?:numpad|num)[0-9]|insert|delete|home|end|pageup|pagedown)$/;
 // f1..f4: spell sets. f9: ArcaneMP settings shortcut, f10: game settings menu, f11: window/fullscreen toggle, f12: Steam screenshot (in-game spike 2026-12-02).
 const RESERVED_KEY_PATTERN = /^f(?:[1-4]|9|1[0-2])$/;
 const DEFAULT_EDIT_KEY = "f6";
-const DEFAULT_TOGGLE_KEY = "f7";
 
 const NATIVE_HIDE_MAX_ENTRIES = 64;
 const NATIVE_HIDE_NAME_MAX = 64;
@@ -120,12 +119,11 @@ function parseRoleLabels(raw) {
 function loadConfig(env = process.env, options = {}) {
   const own = options.envFile !== undefined ? options.envFile : env === process.env ? path.resolve(__dirname, "../.env") : null;
   env = { ...readEnvFile(own), ...env };
+  // Hiding / showing the HUD is the /hud chat command since 0.3.0: MS_HUD_TOGGLE_KEY is no longer read (a stale one is harmless).
   const editKey = parseKey(env, "MS_HUD_EDIT_KEY", DEFAULT_EDIT_KEY);
-  const toggleKey = parseKey(env, "MS_HUD_TOGGLE_KEY", DEFAULT_TOGGLE_KEY);
-  if (editKey === toggleKey) fail("KEY_CONFLICT");
   const nativeHide = parseNativeHide(env.MS_HUD_NATIVE_HIDE);
   return Object.freeze({
-    keys: Object.freeze({ edit: editKey, toggle: toggleKey }),
+    keys: Object.freeze({ edit: editKey }),
     nativeHide: Object.freeze(nativeHide),
     nativeKeep: Object.freeze(parseNativeKeep(env.MS_HUD_NATIVE_KEEP, nativeHide)),
     roleLabels: Object.freeze(parseRoleLabels(env.MS_HUD_ROLE_LABELS)),

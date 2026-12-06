@@ -16,7 +16,7 @@
 // script -> page
 //   "open"         { identity: { name, house, role | null }, clock: { h, m, s, scale }, money: number | null,
 //                    hiddenWidgets: string[], layout, layoutSource: "saved" | "default",
-//                    labels: { edit: string | null, toggle: string | null } }
+//                    labels: { edit: string | null } }
 //   "health"       { hp, max, downed, dead }         Rounded integers, only when changed.
 //   "identity"     { name, house, role | null }      Same payload as ms-hud:identity.
 //   "clock"        { h, m, s, scale }                Same payload as ms-hud:clock.
@@ -26,7 +26,7 @@
 //   "layout"       { layout, source }                Late load; applied when the editor is closed.
 //   "saved"        { requestId, ok: true, layout } | { requestId, ok: false, code }
 //                  code: INVALID_LAYOUT | RATE_LIMITED | UNAVAILABLE | INTERNAL (unknown = INTERNAL)
-//   "visibility"   { hidden: boolean, keyLabel?: string }
+//   "visibility"   { hidden: boolean, hint?: true }      hint: hidden by the player's /hud (shows "Escreve /hud ...")
 //   "editor"       { open: true } | { open: false, reason }   reason: USER | DEAD | DOWNED | WATCHDOG | TEARDOWN
 //   "close"        { reason }                        Exit fade 150 ms, then visibility: hidden.
 

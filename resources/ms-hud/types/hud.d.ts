@@ -1,4 +1,4 @@
-/** ms-hud 0.2.0 server-only API: `Exports.get("ms-hud", "Hud")` (frozen view, resolve it lazily on every use). */
+/** ms-hud 0.3.0 server-only API: `Exports.get("ms-hud", "Hud")` (frozen view, resolve it lazily on every use). */
 export type PublicId = string;
 export type NotifyType = "info" | "success" | "warning" | "error";
 /** Widgets a resource may hide. `health` and `toasts` are never hideable (`WIDGET_LOCKED`). */

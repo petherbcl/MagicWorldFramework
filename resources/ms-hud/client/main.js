@@ -5,7 +5,8 @@
 // This script
 //  - creates ONE unfocused full-screen view and runs the handshake  page "ready" -> "open" data -> page "shown" -> hide the
 //    native HUD groups -> ms-hud:opened,
-//  - samples the local health (4 Hz, only changes reach the page), owns the hidden state (F7) and the editor focus (F6),
+//  - samples the local health (4 Hz, only changes reach the page), owns the hidden state (the /hud chat command, relayed by the
+//    server as ms-hud:toggle) and the editor focus (F6),
 //  - forwards the layout save (only { requestId, layout }) with a 12 s timeout,
 //  - FAILS OPEN everywhere: the native groups this script hid are given back (Hud.showGroup, exactly those) and the view
 //    is never left focused, on every exit, through ONE idempotent teardown().
@@ -126,7 +127,7 @@ function parseOpen(payload) {
   if (!isObject(native) || !stringList(native.hide, 64) || !stringList(native.keep, 64)) return null;
   const keys = isObject(payload.keys) ? payload.keys : {};
   return { identity, clock, money: payload.money, hiddenWidgets, layout: payload.layout, layoutSource: payload.layoutSource,
-    keys: { edit: keys.edit, toggle: keys.toggle }, native: { hide: native.hide.slice(), keep: native.keep.slice() } };
+    keys: { edit: keys.edit }, native: { hide: native.hide.slice(), keep: native.keep.slice() } };
 }
 
 // ---- Clock snapshot ----------------------------------------------------------------------------------------------------------
@@ -196,6 +197,7 @@ function hideNative(cur) {
   if (hide.includes("*")) {
     const keepSet = new Set(keep);
     for (const name of keep) if (!known.has(name) && !unknown.includes(name)) unknown.push(name);
+    cur.keepGroups = keep.filter(name => known.has(name));   // hidden too while the player hides the HUD with /hud
     for (const name of names) if (!keepSet.has(name) && !target.includes(name)) target.push(name);
   } else {
     for (const name of hide) {
@@ -211,25 +213,48 @@ function hideNative(cur) {
   return true;
 }
 // Exactly once per group: the list is emptied before acting, every call is independent.
-function showNative(cur) {
-  const groups = cur.hiddenGroups;
-  cur.hiddenGroups = [];
+function showGroups(groups) {
   for (const name of groups) {
     const ok = attempt("Hud.showGroup " + name, () => Hud.showGroup(name));
     if (ok === false) log("Hud.showGroup(" + name + ") returned false");
   }
 }
+function showNative(cur) {
+  const groups = cur.hiddenGroups;
+  cur.hiddenGroups = [];
+  showGroups(groups);
+  showKeep(cur);
+}
+// The native groups of MS_HUD_NATIVE_KEEP stay on screen next to the HUD; while the player hides the HUD with /hud they are
+// hidden too, and exactly those that were hidden come back when the HUD is shown again (or on any teardown, through showNative).
+function hideKeep(cur) {
+  for (const name of cur.keepGroups) {
+    if (cur.hiddenKeep.includes(name)) continue;
+    const ok = attempt("Hud.hideGroup " + name, () => Hud.hideGroup(name));
+    if (ok === true) cur.hiddenKeep.push(name);
+    else if (ok === false) log("Hud.hideGroup(" + name + ") returned false: skipped");
+  }
+}
+function showKeep(cur) {
+  const groups = cur.hiddenKeep;
+  cur.hiddenKeep = [];
+  showGroups(groups);
+}
+// The player's own hidden state (/hud, and F6 showing the HUD again) drives the kept native groups as well.
+function setPlayerHidden(cur, hidden) {
+  cur.hidden = hidden;
+  if (hidden) hideKeep(cur); else showKeep(cur);
+}
 
 // ---- Keys -------------------------------------------------------------------------------------------------------------------
 
+// Only the edit key is bound: hiding / showing the HUD is the /hud chat command since 0.3.0 (no key of its own).
 function bindKeys(cur) {
-  const wanted = [[cur.keys.edit, onEditKey], [cur.keys.toggle, onToggleKey]];
-  for (const [key, fn] of wanted) {
-    if (key === null) continue;
-    const handler = guarded("key " + key, fn);
-    attempt("Key.unbind " + key, () => Key.unbind(key));
-    if (attempt("Key.bind " + key, () => Key.bind(key, "down", handler)) === true) cur.bound.push({ key, handler });
-  }
+  const key = cur.keys.edit;
+  if (key === null) return;
+  const handler = guarded("key " + key, onEditKey);
+  attempt("Key.unbind " + key, () => Key.unbind(key));
+  if (attempt("Key.bind " + key, () => Key.bind(key, "down", handler)) === true) cur.bound.push({ key, handler });
 }
 function unbindKeys(cur) {
   const bound = cur.bound;
@@ -237,15 +262,15 @@ function unbindKeys(cur) {
   for (const { key, handler } of bound) attempt("Key.unbind " + key, () => Key.unbind(key, "down", handler));
 }
 
-// The page is hidden while ANY of three holds is on: the player's own key (cur.hidden), a server resource (ms-hud:suppress, from
+// The page is hidden while ANY of three holds is on: the player's own /hud (cur.hidden), a server resource (ms-hud:suppress, from
 // Hud.setHidden) or a game menu that holds the controls (cur.menuOpen, polled). Only a change of the combined state reaches the page;
-// the "press F7" hint (keyLabel) exists only when the player's own key caused the change.
+// the "type /hud" hint exists only when the player's own command caused the change.
 const effectiveHidden = cur => cur.hidden || cur.serverHidden || cur.menuOpen;
-function pushVisibility(cur, keyLabel) {
+function pushVisibility(cur, hint = false) {
   const hidden = effectiveHidden(cur);
   if (hidden === cur.sentHidden) return;
   cur.sentHidden = hidden;
-  sendToPage(cur, "visibility", hidden && typeof keyLabel === "string" ? { hidden: true, keyLabel } : { hidden });
+  sendToPage(cur, "visibility", hidden && hint === true ? { hidden: true, hint: true } : { hidden });
 }
 // The game's settings menus raise the control lock while open (in-game spike 2026-12-02: ArcaneMP settings flipped
 // Game.areControlsLocked, the Field Guide did not). Skipped while our own editor holds the focus (it locks the controls itself).
@@ -257,18 +282,19 @@ function sampleMenu(cur) {
   pushVisibility(cur);
 }
 
-function onToggleKey() {
+// ms-hud:toggle (the server's answer to /hud). Inert with the editor open (the view has the focus, the chat is not reachable anyway).
+function onToggle() {
   const cur = s;
-  if (cur === null || cur.phase !== "active" || cur.editorOpen || cur.releasing) return;   // inert with the editor open
-  cur.hidden = !cur.hidden;
-  pushVisibility(cur, cur.hidden ? labelOf(cur.keys.toggle) : null);
+  if (cur === null || cur.phase !== "active" || cur.editorOpen || cur.releasing) return;
+  setPlayerHidden(cur, !cur.hidden);
+  pushVisibility(cur, cur.hidden);
 }
 
 // F6. With the HUD hidden it first SHOWS it (U26) and the HUD stays visible whether or not the editor opens.
 function onEditKey() {
   const cur = s;
   if (cur === null || cur.phase !== "active" || cur.editorOpen || cur.releasing) return;
-  if (cur.hidden) { cur.hidden = false; pushVisibility(cur); }
+  if (cur.hidden) { setPlayerHidden(cur, false); pushVisibility(cur); }
   if (cur.serverHidden || cur.menuOpen) return;   // a menu or a scene owns the screen: no editor now
   if (!cur.pageReady || cur.view === null) return;
   // Not provably open (the getter threw, or the controls are locked by someone): refuse.
@@ -338,10 +364,10 @@ function startView(cur) {
 function flushToPage(cur) {
   const snap = cur.snapshot;
   sendToPage(cur, "open", { identity: snap.identity, clock: currentClock(cur), money: snap.money, hiddenWidgets: snap.hiddenWidgets,
-    layout: snap.layout, layoutSource: snap.layoutSource, labels: { edit: cur.labels.edit, toggle: cur.labels.toggle } });
+    layout: snap.layout, layoutSource: snap.layoutSource, labels: { edit: cur.labels.edit } });
   if (cur.sentHealth) sendToPage(cur, "health", cur.sentHealth);
   cur.sentHidden = effectiveHidden(cur);
-  if (cur.sentHidden) sendToPage(cur, "visibility", { hidden: true });   // no keyLabel: the hint only exists at the moment of hiding
+  if (cur.sentHidden) sendToPage(cur, "visibility", { hidden: true });   // no hint: it only exists at the moment of hiding
   const toasts = cur.pendingToasts;
   cur.pendingToasts = [];
   for (const toast of toasts) sendToPage(cur, "toast", toast);
@@ -434,18 +460,17 @@ function finishNow() {
 // ---- Server events ------------------------------------------------------------------------------------------------------------
 
 function startSession(data) {
-  const edit = normalizeKey(data.keys.edit), toggle = normalizeKey(data.keys.toggle);
-  const conflict = edit !== null && edit === toggle;
-  if (edit === null || toggle === null || conflict) log("invalid or conflicting shortcut keys from the server were ignored");
-  const keys = { edit: conflict ? null : edit, toggle: conflict ? null : toggle };
+  const edit = normalizeKey(data.keys.edit);
+  if (edit === null) log("an invalid edit key from the server was ignored");
+  const keys = { edit };
   const cur = s = {
-    phase: "opening", view: null, pageReady: false, keys, labels: { edit: null, toggle: null }, native: data.native,
+    phase: "opening", view: null, pageReady: false, keys, labels: { edit: null }, native: data.native,
     snapshot: { identity: data.identity, clock: data.clock, clockAt: Date.now(), money: data.money, hiddenWidgets: data.hiddenWidgets, layout: data.layout, layoutSource: data.layoutSource },
-    hiddenGroups: [], bound: [], hidden: false, serverHidden: false, menuOpen: false, sentHidden: false, editorOpen: false, releasing: false, focusTouched: false,
+    hiddenGroups: [], keepGroups: [], hiddenKeep: [], bound: [], hidden: false, serverHidden: false, menuOpen: false, sentHidden: false, editorOpen: false, releasing: false, focusTouched: false,
     releaseTimer: null, editorTimer: null, pageTimer: null, healthTimer: null, saves: new Map(), pendingToasts: [],
     known: { hp: null, max: null, downed: false, dead: false }, sentHealth: null,
   };
-  cur.labels = { edit: labelOf(keys.edit), toggle: labelOf(keys.toggle) };
+  cur.labels = { edit: labelOf(keys.edit) };
   startView(cur);
 }
 
@@ -499,6 +524,7 @@ Events.on("ms-hud:suppress", guarded("suppress", value => {
   cur.serverHidden = payload.hidden;
   pushVisibility(cur);
 }));
+Events.on("ms-hud:toggle", guarded("toggle", () => onToggle()));
 Events.on("ms-hud:layout", guarded("layout", value => {
   const cur = s, payload = parse(value);
   if (cur === null || !isObject(payload) || !isObject(payload.layout) || (payload.source !== "saved" && payload.source !== "default")) return;

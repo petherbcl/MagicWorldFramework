@@ -97,7 +97,8 @@ async function runScenario(name) {
     const spawn=Exports.get("ms-spawn","Spawn");
     if(!spawn || spawn.version!=="0.5.3" || spawn.isReady()!==true || spawn.locations().length!==6 || spawn.locations().some(l=>"x" in l)) throw new Error("Invalid spawn export");
     const hud=Exports.get("ms-hud","Hud");
-    if(!hud || hud.version!=="0.2.0" || hud.isReady()!==true) throw new Error("Invalid hud export");
+    if(!hud || hud.version!=="0.3.0" || hud.isReady()!==true) throw new Error("Invalid hud export");
+    if(Exports.get("ms-core","Commands")?.has("hud")!==true) throw new Error("ms-hud /hud command not registered");
     console.log("MS_CORE_POSTGRES_PROBE_OK"); });`);
   const engine = await PGlite.create(), server = new PGLiteSocketServer({ db: engine, host: "127.0.0.1", port: 0, maxConnections: 8 });
   let child, admin, adminSql;
