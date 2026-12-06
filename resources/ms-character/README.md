@@ -1,6 +1,6 @@
 # ms-character
 
-Lobby de personagens do MagicSchoolRP (versão 0.9.0). Depende do [ms-core](../ms-core/README.md) e do [ms-sql](../ms-sql/README.md): o jogador só chega aqui depois de a conta estar aprovada e a chave local verificada.
+Lobby de personagens do MagicSchoolRP (versão 0.9.1). Depende do [ms-core](../ms-core/README.md) e do [ms-sql](../ms-sql/README.md): o jogador só chega aqui depois de a conta estar aprovada e a chave local verificada.
 
 ## Fluxo
 
@@ -67,6 +67,7 @@ A vida fica em `ms_characters.state.health` (JSON, sem coluna nova nem alteraç�
 
 - **Ao entrar em jogo:** aplica a vida guardada com `player.setHealth`. As regras de vida já estão ativas, porque o ms-core aplica-as antes de `ms:playerReady` e outra vez no `enterGame`. Uma personagem nova, sem vida guardada, entra com a vida cheia do corpo novo.
 - **Personagem guardada morta (`health: 0`):** o corpo novo fica vivo e o ms-character passa `dead: true` ao `enterGame`. O ms-core decide: sem respawn deita-a outra vez; com respawn, o corpo novo já conta como respawn.
+- **Morta, sem respawn, com local escolhido no ms-spawn (0.9.1):** o jogador escolhe o local como os outros, mas o ms-character passa também `deferDeath: true`. O ms-core só a deita depois de o cliente do ms-spawn devolver o corpo, a colisão e a gravidade: ao receber `ms:spawnFinished` o ms-character chama `Core.Players.finishEntry` (ou o ms-core aplica a morte ao fim de 90 s). Morrer debaixo da cobertura deixava o corpo morto invisível. Até a morte acontecer (ou durante 120 s no máximo), os saves mantêm `health: 0`: o corpo novo está vivo, mas sair nesse intervalo nunca grava a personagem viva.
 - **Leitura:** `Pvp.getVitals(playerId).hp`. Até o cliente confirmar a vida restaurada (ou 10 s), o snapshot mantém o valor guardado, para um relatório antigo nunca o sobrescrever. Sem relatório, mantém o último valor guardado.
 - **Morte:** com `ms:playerDied` (do ms-core) grava-se de imediato `health: 0`, com ou sem respawn. Com `ms:playerRevived`, os relatórios antigos são ignorados até chegar a vida nova (ou 10 s). Os dois eventos são validados por `playerId` + `sessionId` + `characterId`.
 - **Ao sair do jogo:** quando um jogador em jogo sai (desligar, kick, ban, reinício do ms-core), o ms-core chama `Characters.saveOnLeave` e espera que o estado atual (vida, inventário, aparência, posição, tempo de jogo) fique gravado antes de fechar a sessão. O `playerDisconnect` do próprio ms-character fica como reserva: o primeiro dos dois grava e o outro recebe o mesmo resultado, sem segunda escrita.
@@ -145,7 +146,7 @@ Events.on("ms:characterReady", ({ playerId, sessionId, characterId }) => {
 
 - **Eventos de servidor:** `ms:characterLobby` e `ms:characterReady`.
 - **API (`Characters`):** `isPlaying`, `getSelected`, `list`, `save`, `menuInfo` (0.7.0), `saveOnLeave` (0.9.0, chamado pelo ms-core quando um jogador em jogo sai: grava o estado atual antes de o ms-core fechar a sessão) e `revive` (0.8.0; obsoleto desde a 0.9.0, reencaminha para `Core.Players.revive`). Os tipos estão em [types/characters.d.ts](types/characters.d.ts).
-- **Eventos do ms-core que escuta:** `ms:playerReady`, `ms:sessionEnded`, `ms:playerDied` e `ms:playerRevived` (0.9.0).
+- **Eventos do ms-core que escuta:** `ms:playerReady`, `ms:sessionEnded`, `ms:playerDied` e `ms:playerRevived` (0.9.0). Do ms-spawn: `ms:spawnSelected`, `ms:spawnCancelled` e `ms:spawnFinished` (0.9.1).
 - **Eventos de rede:** `ms-character:sync`, `ms-character:create`, `ms-character:select` e `ms-character:delete` (cliente → servidor); `ms-character:state` e `ms-character:notice` (servidor → cliente). O `state` leva, para o dono da conta, o `look` guardado e `lastPlayedAt` de cada personagem.
 - **Página ↔ cliente:** o contrato (`creator:begin`, `creator:schema`, `creator:patch`, `creator:body`, `creator:voice`…) está em [ui-src/src/bridge.js](ui-src/src/bridge.js).
 

@@ -46,6 +46,8 @@ let bodyTouched = false, bodyHidden = false, bodyTimer = null, bodyTries = 0;
 // CHG-07: movementTouched = this open took (or is taking) collision and gravity and owes the restore; the two flags below say
 // which parts are settled so the retry loop never repeats a call (gravity answers true even without a pawn, collision needs one).
 let movementTouched = false, gravitySettled = false, collisionSettled = false;
+// 0.5.3: set when the server closed a confirmed selection (beginFinish); the end of that flow reports ms-spawn:finished once.
+let finishOwed = false;
 
 function attempt(label, fn) {
   try { return fn(); } catch (error) {
@@ -302,6 +304,7 @@ function confirmCover(id) {
 function beginFinish() {
   stopPolling();
   phase = "finishing";
+  finishOwed = true; // 0.5.3: the server waits for ms-spawn:finished once the body is back (see liftFinal)
   setCover(true, "confirm");
   const f = sel = { token: ++counter, startedAt: Date.now() };
   pollFinal(f);
@@ -381,6 +384,9 @@ function teardown(duration) {
   if (coverState && coverState.visible) attempt("setCover", () => setCover(false, coverState.moment)); // SEC-17: Web.emit may throw
   restoreCamera(duration);
   restoreBody();
+  // 0.5.3: body, collision and gravity are back after a confirmed entry: a character saved dead may go down now (ms-core
+  // deferred it until here; dying under the cover left the body invisible). The server takes one report per confirmed entry.
+  if (finishOwed) { finishOwed = false; attempt("finished", () => Events.emitServer("ms-spawn:finished", {})); }
   closeView();
   locations = new Map(); pageLocations = null; lastState = null; lastCamera = null; coverState = null;
   phase = "idle"; serverStatus = null;
@@ -404,7 +410,7 @@ Events.on("ms-spawn:open", guarded("open", value => {
   };
   timingLog = payload.timingLog === true; // CHG-03: absent (older server) = off
   areaTimeoutMs = finite(payload.areaTimeoutMs) ? Math.max(1000, Math.min(60000, payload.areaTimeoutMs)) : DEFAULT_AREA_TIMEOUT_MS;
-  lastState = null; lastCamera = null; coverState = null; lastSelectAt = -Infinity; phase = "idle"; serverStatus = null;
+  lastState = null; lastCamera = null; coverState = null; lastSelectAt = -Infinity; phase = "idle"; serverStatus = null; finishOwed = false;
   movementTouched = true; // CHG-07: set before acting; a re-open keeps the hold (settled flags stop a second suspend)
   bodyTries = 0; hideBody(); // once per open: a no-op when body and movement are already set
   ensureView();

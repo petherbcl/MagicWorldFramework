@@ -78,9 +78,9 @@ async function runScenario(name) {
     if(!utils || utils.side!=="server" || typeof utils.getClosestObject!=="function" || utils.getClosestObject({x:0,y:0,z:-9e6},1)!==null || utils.getClosestPed({x:0,y:0,z:-9e6})!==null || utils.getNearbyPeds({x:0,y:0,z:-9e6}).length!==0 || utils.getClosestPlayer({x:0,y:0,z:-9e6})!==null || utils.getNearbyPlayers({x:0,y:0,z:-9e6}).length!==0) throw new Error("Invalid ms-core Utils export");
     if(!core.Menu || core.Menu.enabled!==${scenario.expectMenu === true} || core.Menu.isOpen(1)!==false) throw new Error("Invalid core menu export");
     const characters=Exports.get("ms-character","Characters");
-    if(!characters || characters.version!=="0.9.0" || characters.isPlaying(12345)!==false || characters.getSelected(12345)!==null) throw new Error("Invalid character export");
+    if(!characters || characters.version!=="0.9.1" || characters.isPlaying(12345)!==false || characters.getSelected(12345)!==null) throw new Error("Invalid character export");
     const spawn=Exports.get("ms-spawn","Spawn");
-    if(!spawn || spawn.version!=="0.5.2" || spawn.isReady()!==true || spawn.locations().length!==6 || spawn.locations().some(l=>"x" in l)) throw new Error("Invalid spawn export");
+    if(!spawn || spawn.version!=="0.5.3" || spawn.isReady()!==true || spawn.locations().length!==6 || spawn.locations().some(l=>"x" in l)) throw new Error("Invalid spawn export");
     const hud=Exports.get("ms-hud","Hud");
     if(!hud || hud.version!=="0.2.0" || hud.isReady()!==true) throw new Error("Invalid hud export");
     console.log("MS_CORE_POSTGRES_PROBE_OK"); });`);

@@ -181,7 +181,7 @@ Jogadores que já escolheram uma personagem e estão em jogo. Quem chama `enterG
 
 | Função | Descrição |
 | --- | --- |
-| `enterGame(playerId, { sessionId, characterId, dead? })` | Regista que o jogador entra em jogo com a personagem. Exige sessão `ready` e o `sessionId` certo, volta a validar a conta na BD (chave, allowlist, ban) e guarda o registo em memória. Emite `ms:playerEnteredGame`. Repetir com a mesma personagem devolve o mesmo registo; outra personagem na mesma sessão falha com `ALREADY_IN_GAME`. A partir daqui a morte e o respawn são do ms-core (ver abaixo). `dead` (0.10.0, booleano opcional): a personagem foi guardada morta. |
+| `enterGame(playerId, { sessionId, characterId, dead? })` | Regista que o jogador entra em jogo com a personagem. Exige sessão `ready` e o `sessionId` certo, volta a validar a conta na BD (chave, allowlist, ban) e guarda o registo em memória. Emite `ms:playerEnteredGame`. Repetir com a mesma personagem devolve o mesmo registo; outra personagem na mesma sessão falha com `ALREADY_IN_GAME`. A partir daqui a morte e o respawn são do ms-core (ver abaixo). `dead` (0.10.0, booleano opcional): a personagem foi guardada morta. `deferDeath` (0.11.0, booleano opcional): quem chama ainda está a apresentar a entrada (corpo escondido, sem colisão); a morte de `dead` fica à espera de `finishEntry`. |
 | `get(playerId)` | Registo em memória ou `null`. |
 | `getByUserId(userId)` | Igual, pelo ID da conta. |
 | `isInGame(playerId)` | `true` se o jogador está em jogo. |
@@ -287,3 +287,5 @@ Events.on("ms:playerEnteredGame", ({ playerId, userId, characterId, roles }) => 
   console.log(`jogador ${playerId} (conta ${userId}, personagem ${characterId}) entrou com os roles ${roles.join(", ")}`);
 });
 ```
+| `finishEntry(playerId, sessionId)` | (0.11.0) A apresentação da entrada terminou: uma morte adiada por `enterGame(..., { deferDeath: true })` acontece agora. Devolve `true` se havia uma pendente para essa sessão. Nunca lança. |
+- **Morte adiada (0.11.0):** com `deferDeath: true` (o ms-character usa-o quando o local foi escolhido no ms-spawn), o `setHealth(0)` só acontece em `Players.finishEntry(playerId, sessionId)`, depois de o cliente do ms-spawn devolver o corpo, a colisão e a gravidade. Morrer debaixo da cobertura do ms-spawn deixava o corpo morto invisível. Se `finishEntry` nunca chegar, o `tick()` aplica a morte ao fim de 90 s (`deferredDeathMs`, fixo em `server/config.js`). Se o jogador já estiver morto nessa altura, não volta a ser morto.

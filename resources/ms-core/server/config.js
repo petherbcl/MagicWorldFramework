@@ -108,6 +108,10 @@ function loadConfig(env = process.env, options = {}) {
     // Death and respawn (0.10.0, moved from ms-character). true: a dead player respawns by the game's own rules (full
     // health). false: nobody respawns on their own and Core.Players.revive(playerId, health) decides the health they get up with.
     respawn: boolean(env, "MS_RESPAWN_ENABLED", true),
+    // A character saved dead whose entry is still being presented (enterGame with deferDeath, e.g. the ms-spawn cover with the
+    // body hidden and no collision) goes down on Players.finishEntry, or after this long at the latest (ms-core 0.11.0).
+    // Above ms-spawn's longest finish (area timeout up to 60 s plus the fade), so an honest client always finishes first.
+    deferredDeathMs: 90000,
     // Ambient NPC crowd (students, townsfolk, seat fillers), applied by each client once the session starts.
     population: Object.freeze({ ambient: boolean(env, "MS_AMBIENT_POPULATION", true), density: density(env, "MS_POPULATION_DENSITY", 1) }),
     // Hide every native map/minimap icon (shops, Floo Flames, collectibles, quests...), applied by each client (ms-core 0.11.0).

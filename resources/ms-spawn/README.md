@@ -1,6 +1,6 @@
 # ms-spawn
 
-Escolha do local de aparição do MagicSchoolRP (versão 0.5.2). Depois de o jogador escolher uma personagem no [ms-character](../ms-character/README.md), este recurso deixa-o sobrevoar os locais configurados com a câmara e confirmar onde aparece. Só depois da confirmação o ms-character liberta o jogador no mundo 0.
+Escolha do local de aparição do MagicSchoolRP (versão 0.5.3). Depois de o jogador escolher uma personagem no [ms-character](../ms-character/README.md), este recurso deixa-o sobrevoar os locais configurados com a câmara e confirmar onde aparece. Só depois da confirmação o ms-character liberta o jogador no mundo 0.
 
 - **Sem base de dados.** Não usa o ms-sql, não importa `pg`/`mysql2` e não tem variáveis de base de dados. A última posição vem do ms-character (`ms_characters`).
 - **O servidor manda.** O cliente só envia o `id` do local. As coordenadas vêm sempre da configuração (ou da última posição guardada) e nunca de um payload do cliente.
@@ -68,6 +68,10 @@ node resources/ms-spawn/tools/migrate-locations.js locais-antigos.json --json
 
 Sem argumento lê `resources/ms-spawn/.env` (ou o `.env.example` se não existir). A ferramenta **só imprime** a nova linha `MS_SPAWN_LOCATIONS='...'`; **nunca escreve nenhum ficheiro**, nem o teu `.env`: copia a linha para lá. Cada local ganha uma `camera` igual à pose que o ms-spawn derivava antes (o ponto de aparição `MS_SPAWN_CAMERA_DISTANCE` cm atrás e `MS_SPAWN_CAMERA_HEIGHT` cm acima, a olhar para o ponto de aparição), por isso a vista mantém-se até a afinares. `role` e `icon` existentes e entradas que já têm `camera` ficam inalterados; só lê `MS_SPAWN_LOCATIONS`, `MS_SPAWN_CAMERA_DISTANCE` e `MS_SPAWN_CAMERA_HEIGHT` (variáveis de processo sobrepõem o ficheiro). Entrada inválida: mensagem clara, código de saída diferente de zero (1 entrada ou resultado inválido, 2 uso errado) e nada escrito. `--help` explica o uso.
 
+## Morte adiada até ao fim da apresentação (0.5.3)
+
+Uma personagem guardada morta com `MS_RESPAWN_ENABLED=false` (ms-core) escolhe o local como as outras. Antes, o ms-core deitava-a logo no `enterGame`, ainda com a cobertura do confirm, o corpo escondido, sem colisão e sem gravidade, e o corpo morto ficava invisível. Agora o ms-character passa `deferDeath: true` e o cliente envia `ms-spawn:finished` depois de devolver tudo. O servidor emite `ms:spawnFinished` e o ms-character chama `Core.Players.finishEntry`, que aplica então a morte. Sem esse aviso, o ms-core aplica-a ao fim de 90 s. Nada disto foi ainda verificado em jogo.
+
 ## Sem colisão nem dano de queda na escolha (0.5.2, CHG-07)
 
 Só no cliente (`client/main.js`); o servidor, o contrato de eventos, a página e o ms-character não mudam. Enquanto o jogador escolhe, o `ms-spawn:open` faz `LocalPlayer.suspendGravity()` e `LocalPlayer.setCollision(false)` (com a mesma repetição limitada do corpo oculto enquanto não há pawn), para a pré-visualização nunca causar dano nem queda mortal. Uma chamada que falhe regista-se uma só vez e não bloqueia o fluxo.
@@ -96,6 +100,7 @@ Só no cliente (`client/main.js`); o servidor, o contrato de eventos, a página 
 | :--- | :--- | :--- |
 | `ms:spawnSelectionRequested` | ms-character | `{ playerId, sessionId, userId, characterId, last: {x,y,z,yaw} \| null, roles: string[] }` (`roles` desde a 0.4.0/ms-character 0.6.1, CHG-04: papéis da personagem, no máximo 32 de `[a-z0-9_-]{1,32}`; ausente, não-array, acima do limite ou com uma entrada malformada = sem papéis, só se oferecem locais sem `role`) |
 | `ms:spawnSelected` | ms-spawn | `{ playerId, sessionId, destination: {x,y,z,yaw} }` |
+| `ms:spawnFinished` | ms-spawn | `{ playerId, sessionId }` (0.5.3): o cliente de uma seleção confirmada já devolveu corpo, colisão e gravidade e levantou a cobertura. Sai no máximo uma vez por entrada e só para a sessão viva. O ms-character 0.9.1 reencaminha-o para `Core.Players.finishEntry`, que aplica a morte de uma personagem guardada morta (sem respawn) adiada até aqui. |
 | `ms:spawnCancelled` | ms-spawn | `{ playerId, sessionId, reason }` com `reason` em `NOT_READY`, `NO_OPTIONS`, `INTERNAL_ERROR`, `STOPPED`, `CLIENT_TIMEOUT`, `CLIENT_ABORTED`. O ms-character segue com o destino por omissão. Fim de sessão e desconexão não emitem nada |
 
 Cliente e servidor (JSON; servidor para cliente sempre `JSON.stringify`):
@@ -106,6 +111,7 @@ Cliente e servidor (JSON; servidor para cliente sempre `JSON.stringify`):
 | S para C | `ms-spawn:state` | `{ status: "choosing"\|"applying"\|"closed", selectedId?, teleport?: "done"\|"failed", notice? }`. Desde a 0.3.1 (SEC-14) um aviso repete o `teleport` do movimento já terminado do local retido, para o cliente que recomeça nesse id não esperar por um sinal que não volta; o cliente que não recebe resposta a um `confirm` em 5 s repõe a página em `choosing` com aviso (SEC-11) |
 | C para S | `ms-spawn:select` / `ms-spawn:arrived` / `ms-spawn:confirm` | `{ id }` (qualquer outro campo é ignorado). Limites por jogador: balde de 10 eventos com reposição de 10/s (o excesso é descartado em silêncio) e um aviso por código a cada 2 s. O servidor ignora um `arrived` anterior à duração mínima do voo (`MS_SPAWN_CAMERA_DURATION_MS` menos 250 ms); o cliente não envia `arrived` quando o voo falha |
 | C para S | `ms-spawn:opened` | `{}`; enviado quando a página está pronta, a cada `ms-spawn:open` |
+| C para S | `ms-spawn:finished` | `{}` (0.5.3); enviado uma vez no fim de um fluxo confirmado (`closed` depois de `applying`), na desmontagem, depois de devolver câmara, corpo, colisão e gravidade. Não lê payload. O servidor só o aceita depois do `ms:characterReady` dessa seleção confirmada, uma vez, durante 120 s; fora disso ignora-o. Não autoriza nada: só permite ao ms-core aplicar mais cedo uma morte que aplicaria de qualquer forma ao fim de 90 s. |
 | C para S | `ms-spawn:abandon` | `{}` (0.3.1, SEC-12); enviado só depois de um erro inesperado no cliente (desmontagem de emergência com seleção aberta, depois de devolver câmara, corpo e página). Não lê payload, passa pelo mesmo balde de 10 eventos e só tem efeito com uma seleção `opening`/`choosing`: cancela-a com `CLIENT_ABORTED`, liberta o hold e o ms-character segue com o spawn por omissão. Ignorado em `applying` e sem seleção. Uma página que morra sem erro de script (CEF) não o envia: a seleção continua retida até a sessão terminar |
 
 O contrato página/cliente está em `ui-src/src/bridge.js`. Export `Spawn`: `isReady()`, `holds(playerId, sessionId)`, `version`, `locations()` (`{id, name}`, sem coordenadas); tipos em `types/spawn.d.ts`.

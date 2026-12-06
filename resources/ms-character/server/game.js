@@ -17,6 +17,8 @@ const releaseHolds = player => { player.release(HOLD); player.release(SPAWN_PREV
 // has passed) capture keeps the stored value, so a stale report can never overwrite it.
 // Death and respawn belong to ms-core (0.10.0): this adapter only restores the stored health and saves the real one.
 const HEALTH_SETTLE_MS = 10000;
+// Above ms-core's deferredDeathMs (90 s): a deferred death always lands inside this window.
+const DEATH_PENDING_MS = 120000;
 const HEALTH_MAX = 1e6;
 function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout, vitals = id => Pvp.getVitals(id), now = Date.now } = {}) {
   const pending = new Map();
@@ -150,6 +152,11 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
     // `health` is the number ms-core revived with; "max" or null (the game's own respawn) only wait for a live report.
     revived(player, health) {
       settling.set(player.id, { expected: Number.isFinite(health) ? health : null, until: now() + HEALTH_SETTLE_MS });
+    },
+    // 0.9.1: a character saved dead without respawn is alive until ms-core puts it down (at once, or after the ms-spawn
+    // presentation): saves keep the stored 0 until the player is dead, revived (revived() replaces this) or the window ends.
+    deathPending(player) {
+      settling.set(player.id, { expected: 0, until: now() + DEATH_PENDING_MS });
     },
     release(player, lobby) {
       releaseHolds(player);

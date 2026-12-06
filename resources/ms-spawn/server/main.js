@@ -52,6 +52,8 @@ Events.onClient("ms-spawn:arrived", (player, input) => { if (ready && clientId(i
 Events.onClient("ms-spawn:opened", player => { if (ready) safe(player, () => spawn.opened(player.id)); });
 Events.onClient("ms-spawn:abandon", player => { if (ready) safe(player, () => spawn.abandon(player.id)); });
 Events.onClient("ms-spawn:confirm", (player, input) => { if (ready && clientId(input)) safe(player, () => spawn.confirm(player.id, input)); });
+// 0.5.3: the confirmed selection's client gave the body back. One report per confirmed entry (spawn.finished); no payload read.
+Events.onClient("ms-spawn:finished", player => { if (ready && player) { try { spawn.finished(player.id); } catch { console.error("[ms-spawn] finish handling failed"); } } });
 Events.on("resourceStart", name => {
   if (name !== "ms-spawn") return;
   // Fail closed: an invalid configuration stops the resource (no export), and ms-character keeps its default spawn.

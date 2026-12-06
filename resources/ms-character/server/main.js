@@ -16,6 +16,13 @@ const Core = { Users: {
   isReady: id => Boolean(Exports.get("ms-core", "Core")?.Users.isReady(id)),
 }, Players: {
   enterGame: (id, input) => Exports.get("ms-core", "Core").Players.enterGame(id, input),
+  // MS_RESPAWN_ENABLED as ms-core validated it (false = a character saved dead goes back down).
+  get respawn() { return Exports.get("ms-core", "Core")?.Players.respawn; },
+  // 0.9.1: ms-spawn's presentation is over; a death ms-core deferred for this entry happens now.
+  finishEntry: (id, sessionId) => {
+    const players = Exports.get("ms-core", "Core")?.Players;
+    return typeof players?.finishEntry === "function" ? players.finishEntry(id, sessionId) : false;
+  },
   // Death and respawn belong to ms-core: the deprecated Characters.revive forwards here.
   revive: (id, health) => {
     const players = Exports.get("ms-core", "Core")?.Players;
@@ -73,6 +80,7 @@ Events.on("ms:playerReady", ({ playerId, sessionId, userId }) => {
 // Answers of ms-spawn; the lobby re-validates playerId + sessionId + status before using them.
 Events.on("ms:spawnSelected", payload => { if (ready) lobby.spawnSelected(payload); });
 Events.on("ms:spawnCancelled", payload => { if (ready) lobby.spawnCancelled(payload); });
+Events.on("ms:spawnFinished", payload => { if (ready) { try { lobby.spawnFinished(payload); } catch { console.error("[ms-character] spawn finish handling failed"); } } });
 Events.on("ms:sessionEnded", ({ sessionId }) => { if (ready) lobby.sessionEnded(sessionId); });
 // Death and respawn are ms-core's once the player is in game; ms-character only persists the health they leave behind.
 Events.on("ms:playerDied", payload => { if (ready) lobby.died(payload); });
