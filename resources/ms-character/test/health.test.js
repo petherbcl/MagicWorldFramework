@@ -83,6 +83,19 @@ test("after ms-core revives, stale vitals never overwrite the revived health", (
   report = { hp: 200 }; assert.equal(game.capture(player, { health: 50 }).health, 200);
   assert.equal(calls.some(c => c[0] === "revive"), false, "the native revive is ms-core's");
 });
+test("0.9.1: while a death is pending, the living body's vitals never save the character alive", () => {
+  let t = 1000, report = { hp: 200 };
+  const game = createGameAdapter(configOf({}), { vitals: () => report, now: () => t }), { player } = nativePlayer();
+  game.deathPending(player);
+  assert.equal(game.capture(player, { health: 0 }).health, 0, "fresh full-health body: the stored 0 is kept");
+  t += 119000; assert.equal(game.capture(player, { health: 0 }).health, 0, "still pending");
+  player.dead = true; assert.equal(game.capture(player, { health: 0 }).health, 0, "ms-core put it down");
+  player.dead = false; game.revived(player, 40); report = { hp: 40 };
+  assert.equal(game.capture(player, { health: 0 }).health, 40, "a revive replaces the pending death");
+  const late = createGameAdapter(configOf({}), { vitals: () => ({ hp: 200 }), now: () => t }), other = nativePlayer().player;
+  late.deathPending(other); t += 120001;
+  assert.equal(late.capture(other, { health: 0 }).health, 200, "the wait is bounded");
+});
 test("a native health call that throws never stops the restore", async () => {
   const game = createGameAdapter(configOf({}), { vitals: () => null }), { player } = nativePlayer({ setHealth() { throw new Error("boom"); } });
   const logged = console.error; console.error = () => {};

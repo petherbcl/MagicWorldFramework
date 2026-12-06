@@ -175,6 +175,36 @@ test("characterReady closes the page of an applying selection; other sessions ar
   assert.deepEqual(f.lastState(1), { status: "closed" });
   reject(() => f.spawn.confirm(1, { id: "hogsmeade" }), "SESSION_EXPIRED");
 });
+test("0.5.3: ms:spawnFinished goes out once, only after a confirmed selection closed, for the live session", async t => {
+  const f = fixture(t); f.join(); f.join(2); f.join(3); f.join(4);
+  const finished = () => f.events.filter(e => e.name === "ms:spawnFinished").map(e => e.payload);
+  assert.equal(f.spawn.finished(1), false, "nothing confirmed: ignored");
+  f.req(1); await ready(f, "hogsmeade"); f.spawn.confirm(1, { id: "hogsmeade" });
+  assert.equal(f.spawn.finished(1), false, "still applying: not closed yet");
+  f.spawn.characterReady({ playerId: 1, sessionId: "s1" });
+  assert.equal(f.spawn.finished(1), true);
+  assert.equal(f.spawn.finished(1), false, "one report per entry");
+  assert.deepEqual(finished(), [{ playerId: 1, sessionId: "s1" }]);
+  // A selection closed while choosing (characterReady without a confirm) owes nothing.
+  f.req(2); f.spawn.characterReady({ playerId: 2, sessionId: "s2" });
+  assert.equal(f.spawn.finished(2), false);
+  // A session that ended, a disconnect or a different live session drop the entry.
+  for (const id of [3, 4]) { f.req(id); await ready(f, "hogsmeade", id); f.spawn.confirm(id, { id: "hogsmeade" }); f.spawn.characterReady({ playerId: id, sessionId: "s" + id }); }
+  f.spawn.sessionEnded("s3"); assert.equal(f.spawn.finished(3), false);
+  f.sessions.set(4, { sessionId: "other", userId: "1", ready: true }); assert.equal(f.spawn.finished(4), false);
+  assert.deepEqual(finished(), [{ playerId: 1, sessionId: "s1" }]);
+});
+test("0.5.3: an unreported finish expires on the watchdog; a stop drops every waiting entry", async t => {
+  const f = fixture(t); f.join(); f.join(2);
+  for (const id of [1, 2]) { f.req(id); await ready(f, "hogsmeade", id); f.spawn.confirm(id, { id: "hogsmeade" }); f.spawn.characterReady({ playerId: id, sessionId: "s" + id }); }
+  f.advance(117000); f.spawn.tick(); // player 2 closed ~1.8 s after player 1 (each ready() advances the clock)
+  assert.equal(f.spawn.finished(1), true, "still inside the window");
+  f.advance(4000); f.spawn.tick();
+  assert.equal(f.spawn.finished(2), false, "expired");
+  f.req(1); await ready(f, "hogsmeade"); f.spawn.confirm(1, { id: "hogsmeade" }); f.spawn.characterReady({ playerId: 1, sessionId: "s1" });
+  f.spawn.stop();
+  assert.equal(f.spawn.finished(1), false);
+});
 test("NO_OPTIONS: nothing configured and no last cancels without opening", async t => {
   const f = fixture(t, { locations: [] }); f.join();
   assert.equal(f.req(1), false);
@@ -235,7 +265,7 @@ test("a new request replaces the previous selection of the same player silently"
 test("the Spawn export is frozen, ready after start, and lists id/name only", async t => {
   const f = fixture(t);
   assert.equal(Object.isFrozen(f.spawn.api), true);
-  assert.equal(f.spawn.api.isReady(), true); assert.equal(f.spawn.api.version, "0.5.2");
+  assert.equal(f.spawn.api.isReady(), true); assert.equal(f.spawn.api.version, "0.5.3");
   const list = f.spawn.api.locations();
   assert.deepEqual(list, [{ id: "hogsmeade", name: "Hogsmeade" }, { id: "patio-de-hogwarts", name: "Pátio de Hogwarts" }]);
   assert.ok(Object.isFrozen(list) && Object.isFrozen(list[0]));

@@ -14,19 +14,21 @@ const { loadConfig } = require("../server/config");
 const config = loadConfig({}, { envFile: null });
 const OVERLAND = { areaId: "Overland", x: 10, y: 20, z: 30, yaw: 40 };
 
-function fixture({ roles = ["ravenclaw"], location = OVERLAND, spawnReady = true, enterGame, throwOn = null, nativePlayer: native = null } = {}) {
+function fixture({ roles = ["ravenclaw"], location = OVERLAND, spawnReady = true, enterGame, throwOn = null, nativePlayer: native = null, respawn, dead = false } = {}) {
   let now = 1000000;
   const character = { characterId: "1", userId: "1", firstName: "Ana", lastName: "Silva", house: "Ravenclaw", version: 1, lastPlayedAt: null,
     state: { inventory: [], look: null, location } };
   const repository = { ensureHouseRole: async () => roles, list: async () => [character], get: async () => character, touch: async () => {}, save: async () => character,
     audit: async () => {}, };
   const sessions = new Map([[1, { sessionId: "s1", userId: "1", ready: true }]]);
-  const events = [], sent = [], applied = [], released = [], entered = [], order = [];
+  const events = [], sent = [], applied = [], released = [], entered = [], order = [], finishes = [];
   const core = { Users: { get: id => sessions.get(id) || null, isReady: id => sessions.get(id)?.ready === true },
-    Players: { async enterGame(id, input) { order.push("enterGame"); if (enterGame) await enterGame(); entered.push({ id, ...input }); } } };
+    Players: { respawn, async enterGame(id, input) { order.push("enterGame"); if (enterGame) await enterGame(); entered.push({ id, ...input }); },
+      finishEntry: (id, sessionId) => { finishes.push([id, sessionId]); return true; } } };
   const game = { enterLobby(p, l) { l.previous = {}; }, async settleLobby() { return true; }, release(p) { order.push("release"); released.push(p.id); }, cancel() {},
     send(p, name, payload) { if (payload.status === throwOn) throw new Error("player gone"); sent.push(payload.status); },
-    kick() {}, async apply(p, c, isCurrent, token, destination) { order.push("apply"); applied.push({ status: isCurrent() ? "current" : "stale", destination }); },
+    kick() {}, async apply(p, c, isCurrent, token, destination) { order.push("apply"); applied.push({ status: isCurrent() ? "current" : "stale", destination }); return { dead }; },
+    deathPending() { order.push("deathPending"); },
     capture: (p, previous) => previous };
   // SEC-07: with a native player the real adapter's apply/release/cancel run (hold ownership modelled by the fake player).
   if (native) {
@@ -43,7 +45,7 @@ function fixture({ roles = ["ravenclaw"], location = OVERLAND, spawnReady = true
   const open = () => lobby.open(player, { sessionId: "s1", userId: "1" });
   const requested = () => events.filter(e => e.name === "ms:spawnSelectionRequested");
   const advance = ms => { now += ms; };
-  return { game, advance, lobby, open, events, sent, applied, released, entered, order, sessions, flags, requested, character };
+  return { game, advance, lobby, open, events, sent, applied, released, entered, order, sessions, flags, requested, character, finishes };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const DEST = { x: 1, y: 2, z: 3, yaw: 4 };
@@ -61,6 +63,34 @@ test("with ms-spawn ready the lobby holds in choosingSpawn and applies the desti
   assert.deepEqual(f.order, ["apply", "release", "enterGame"]);
   assert.equal(f.lobby.api.isPlaying(1), true);
   assert.equal(f.events.at(-1).name, "ms:characterReady");
+});
+// 0.9.1: a character saved dead without respawn must not die under ms-spawn's cover (the body stayed invisible).
+test("dead without respawn after an ms-spawn choice: deathPending before release, deferDeath, ms:spawnFinished forwards to ms-core", async () => {
+  const f = fixture({ respawn: false, dead: true }); await f.open();
+  const selecting = f.lobby.select(1, "1"); await tick();
+  f.lobby.spawnSelected({ playerId: 1, sessionId: "s1", destination: DEST }); await selecting;
+  assert.deepEqual(f.order, ["apply", "deathPending", "release", "enterGame"]);
+  assert.deepEqual(f.entered.at(-1), { id: 1, sessionId: "s1", characterId: "1", dead: true, deferDeath: true });
+  assert.equal(f.lobby.spawnFinished({ playerId: 1, sessionId: "other" }), false);
+  assert.equal(f.lobby.spawnFinished({ playerId: 2, sessionId: "s1" }), false);
+  assert.equal(f.lobby.spawnFinished(null), false);
+  assert.equal(f.lobby.spawnFinished({ playerId: 1, sessionId: "s1" }), true);
+  assert.deepEqual(f.finishes, [[1, "s1"]]);
+});
+test("dead without respawn and no ms-spawn choice: deathPending, but ms-core kills at once (no deferDeath)", async () => {
+  const f = fixture({ respawn: false, dead: true, spawnReady: false }); await f.open();
+  await f.lobby.select(1, "1");
+  assert.deepEqual(f.order, ["apply", "deathPending", "release", "enterGame"]);
+  assert.deepEqual(f.entered.at(-1), { id: 1, sessionId: "s1", characterId: "1", dead: true });
+});
+test("dead with respawn on (or unknown), or alive: no deathPending and no deferDeath", async () => {
+  for (const options of [{ respawn: true, dead: true }, { dead: true }, { respawn: false, dead: false }]) {
+    const f = fixture(options); await f.open();
+    const selecting = f.lobby.select(1, "1"); await tick();
+    f.lobby.spawnSelected({ playerId: 1, sessionId: "s1", destination: DEST }); await selecting;
+    assert.deepEqual(f.order, ["apply", "release", "enterGame"]);
+    assert.equal("deferDeath" in f.entered.at(-1), false);
+  }
 });
 test("ms-spawn absent or not ready: no event, no choosingSpawn, same destination as 0.5.0 (undefined)", async () => {
   const f = fixture({ spawnReady: false }); await f.open();
@@ -172,10 +202,10 @@ test("an apply failure after the spawn answer detaches the player (no half-appli
   assert.deepEqual(f.order, ["kick:Não foi possível carregar a personagem."]);
   assert.equal(failing.api.isPlaying(1), false);
 });
-test("api.version is 0.9.0 everywhere", () => {
+test("api.version is 0.9.1 everywhere", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "0.9.0");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /versão 0.9.0/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "0.9.1");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /versão 0.9.1/);
   assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /choosingSpawn/);
 });
 

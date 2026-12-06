@@ -6,6 +6,10 @@ const { createGameAdapter } = require("./game");
 const { CoreError } = require("./validation");
 const { createSemaphore } = require("./semaphore");
 const { createBucket } = require("./bucket");
+const { createPlayerQuery } = require("./playerQuery");
+const { createCallbacks, EVENTS: CALLBACK_EVENTS } = require("./callbacks");
+const { createCommands } = require("./commands");
+const { createUtils, runtimeFromGlobals, PLAYER_QUERY_EVENT, PLAYER_RESULT_EVENT } = require("../shared/utils");
 let core, repository, game, config, tickTimer, ready = false;
 const calls = new Map();
 const STARTUP_DB_WAIT_MS = 10000;
@@ -59,7 +63,7 @@ Events.on("playerConnect", player => {
 });
 Events.on("loadingFinished", player => { if (open() && core.api.Users.get(player.id)) safe(player, () => core.loaded(player.id)); });
 Events.on("playerDisconnect", player => {
-  calls.delete(player.id); menuBuckets.delete(player.id); menuClosedBuckets.delete(player.id); menuDrops.delete(player.id); if (core) core.disconnect(player.id).catch(() => console.error("[ms-core] disconnect persistence failed"));
+  playerQuery?.forget(player.id); callbacks?.playerLeft(player.id); commands?.playerLeft(player.id); calls.delete(player.id); menuBuckets.delete(player.id); menuClosedBuckets.delete(player.id); menuDrops.delete(player.id); if (core) core.disconnect(player.id).catch(() => console.error("[ms-core] disconnect persistence failed"));
 });
 // Death and respawn (0.10.0): ms-core owns them once the player is in game; it re-emits them as ms:playerDied /
 // ms:playerRevived for the resources that persist the character. Never needs the database, so only `ready` is checked.
@@ -133,10 +137,66 @@ Events.onClient("ms-core:menu:open", (player, payload) => menuIngress("open", pl
 }));
 Events.onClient("ms-core:menu:action", (player, payload) => menuIngress("action", player, payload, () => core.menuAction(player.id, payload)));
 Events.onClient("ms-core:menu:closed", (player, payload) => menuIngress("closed", player, payload, () => core.menuClosed(player.id, payload)));
+// Shared Utils (0.11.0). Registered here on the server, not by shared/utils.js, because only the core knows who is in game:
+// players count only once they entered the game with a character. Without a core (database down) no player is in game.
+const inGame = id => core?.api.Players.isInGame(id) === true;
+let playerQuery = null;
+function registerUtils() {
+  const runtime = runtimeFromGlobals({ ExecutionEnvironment, WorldObjectManager, NPCManager, CharacterManager, PlayerManager, setTimeout });
+  if (!runtime) { console.error("[ms-core] Utils not registered: native object API missing"); return; }
+  runtime.isPlayerEligible = player => inGame(player.id);
+  if (!Exports.register("Utils", createUtils(runtime))) console.error("[ms-core] Utils export registration failed");
+}
+// The client cannot list other players: its getClosestPlayer/getNearbyPlayers ask here (server/playerQuery.js decides).
+Events.onClient(PLAYER_QUERY_EVENT, (player, payload) => {
+  try {
+    if (!playerQuery) return;
+    const reply = playerQuery.handle(player, payload);
+    if (reply) player.emit(PLAYER_RESULT_EVENT, JSON.stringify(reply));
+  } catch { console.error("[ms-core] player query failed"); }
+});
+// Callback export (0.11.0, server/callbacks.js). Created before the database so dependents can register at their start;
+// access "ready"/"inGame" simply fails while there is no core. The session key makes a reused playerId a different caller.
+let callbacks = null;
+function callbackSession(playerId) {
+  const user = core?.api.Users.get(playerId);
+  if (!user) return null;
+  return { key: user.sessionId ?? "pending", ready: core.api.Users.isReady(playerId), inGame: core.api.Players.isInGame(playerId) };
+}
+function startCallbacks() {
+  callbacks?.stop();
+  callbacks = createCallbacks({ config: config.callbacks, session: callbackSession, getPlayer: id => PlayerManager.getById(id),
+    send: (player, event, payload) => player.emit(event, JSON.stringify(payload)), now: Date.now, setTimer: setTimeout, clearTimer: clearTimeout });
+  if (!Exports.register("Callback", callbacks.api)) console.error("[ms-core] Callback export registration failed");
+}
+Events.onClient(CALLBACK_EVENTS.request, (player, payload) => {
+  try { callbacks?.handleRequest(player, payload); } catch { console.error("[ms-core] callback request failed"); }
+});
+Events.onClient(CALLBACK_EVENTS.reply, (player, payload) => {
+  try { callbacks?.handleReply(player, payload); } catch { console.error("[ms-core] callback reply failed"); }
+});
+// Commands export (0.11.0, server/commands.js): chat commands with parameters, access and permissions for every resource.
+let commands = null;
+function startCommands() {
+  commands?.stop();
+  commands = createCommands({ config: config.commands, session: callbackSession,
+    hasPermission: async (playerId, permission) => (core ? core.api.Users.hasPermission(playerId, permission) : false),
+    isConnectedPlayer: id => PlayerManager.getById(id)?.connected === true,
+    reply: (player, text) => Chat.sendToPlayer(player, text), now: Date.now });
+  if (!Exports.register("Commands", commands.api)) console.error("[ms-core] Commands export registration failed");
+}
+Events.on("chatCommand", (player, message, command, args) => { commands?.handle(player, message, command, args); });
+// Callbacks are named "<resource>:<name>" and commands carry their resource: a stopping resource takes its own with it.
+Events.on("resourceStop", name => { if (name !== "ms-core") { callbacks?.resourceStopped(name); commands?.resourceStopped(name); } });
 Events.on("chatCommand", (player, message, command) => { if (open() && ["id", "registo"].includes(command)) safe(player, () => core.sync(player.id)); });
 Events.on("resourceStart", async name => {
   if (name !== "ms-core") return;
   config = loadConfig();
+  // Before the database: objects and peds do not need it, and a query from a player who is not in game is refused anyway.
+  try { registerUtils(); } catch (error) { console.error("[ms-core] Utils not registered: " + (error.message || error.name)); }
+  try { startCallbacks(); } catch (error) { console.error("[ms-core] Callback not registered: " + (error.message || error.name)); }
+  try { startCommands(); } catch (error) { console.error("[ms-core] Commands not registered: " + (error.message || error.name)); }
+  playerQuery = createPlayerQuery({ config: config.playerQuery, listPlayers: () => PlayerManager.getAll(), isInGame: inGame, now: Date.now });
   try {
     if (!sqlApi()) { console.error("[ms-core] the ms-sql export is unavailable (is ms-sql started?); admissions remain closed"); return; }
     try { await sqlApi().awaitConnection(STARTUP_DB_WAIT_MS); }
@@ -165,6 +225,6 @@ Events.on("resourceStop", async name => {
   if (name !== "ms-core") return;
   ready = false; if (tickTimer) clearInterval(tickTimer);
   if (menuTimer) { clearInterval(menuTimer); menuTimer = null; }
-  menuBuckets.clear(); menuClosedBuckets.clear(); menuDrops.clear();
+  menuBuckets.clear(); menuClosedBuckets.clear(); menuDrops.clear(); playerQuery?.clear(); playerQuery = null; callbacks?.stop(); callbacks = null; commands?.stop(); commands = null;
   if (core) await core.stop();
 });

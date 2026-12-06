@@ -183,6 +183,11 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
         l.status = "applying"; send(l);
       }
       const restored = await game.apply(l.player, clone(character), () => valid(l) && l.status === "applying", l.token, destination || undefined); ensure(l);
+      // 0.9.1: a character saved dead without respawn comes back with a fresh, living body until ms-core puts it down. Until then
+      // every save keeps health 0 (otherwise a disconnect in between would save it alive). After an ms-spawn choice the client
+      // still hides the body without collision: dying then left the body invisible, so ms-core waits for ms:spawnFinished.
+      const deadEntry = restored?.dead === true && core.Players.respawn === false;
+      if (deadEntry) game.deathPending(l.player);
       game.release(l.player, l); l.status = "playing";
       // Counters start here, before touch: previousPlayedAt is the last session as read by repository.get (touch not yet run).
       l.playClockAt = clock(); l.pendingPlay = 0; l.sessionSeconds = 0; l.previousPlayedAt = character.lastPlayedAt || null;
@@ -191,7 +196,7 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
       // Tell ms-core the player enters the game with this character: it re-checks the account and keeps the player in memory.
       // From here death and respawn are ms-core's; a character saved dead is handed over as such.
       await core.Players.enterGame(l.playerId, { sessionId: l.sessionId, characterId: character.characterId,
-        ...(restored?.dead === true ? { dead: true } : {}) }); ensure(l);
+        ...(restored?.dead === true ? { dead: true } : {}), ...(deadEntry && destination ? { deferDeath: true } : {}) }); ensure(l);
       event("ms:characterReady", { playerId: l.playerId, sessionId: l.sessionId, userId: l.userId, characterId: character.characterId });
       return summary(character);
     } catch (error) {
@@ -229,6 +234,13 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     const l = playingFor(payload); if (!l) return false;
     game.revived(l.player, payload.health); return true;
   }
+  // 0.9.1: ms-spawn's client has given the body back (ms:spawnFinished): a death ms-core deferred for this entry happens now.
+  // Re-validated by playerId + sessionId + status; ms-core checks the session again and ignores it when nothing is pending.
+  function spawnFinished(payload) {
+    const l = payload && Number.isInteger(payload.playerId) ? lobbies.get(payload.playerId) : null;
+    if (!l || !valid(l) || l.status !== "playing" || l.sessionId !== payload.sessionId) return false;
+    return core.Players.finishEntry(l.playerId, l.sessionId) === true;
+  }
   async function saveAll() {
     watchSpawn();
     await Promise.all([...lobbies.values()].map(async l => {
@@ -254,7 +266,7 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     return true;
   }
   const api = Object.freeze({
-    version: "0.9.0",
+    version: "0.9.1",
     isPlaying: id => { const l = lobbies.get(id); return Boolean(l && valid(l) && l.status === "playing"); },
     getSelected: id => { const l = lobbies.get(id); return l && valid(l) && l.status === "playing" ? clone(l.character) : null; },
     list: async id => { const l = lobbyOf(id); return (await repository.list(l.userId)).map(summary); },
@@ -278,7 +290,7 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
         lastSessionAt: l.previousPlayedAt || null };
     },
   });
-  return { api, open, create, delete: remove, select, saveAll, watchSpawn, died, revived,
+  return { api, open, create, delete: remove, select, saveAll, watchSpawn, died, revived, spawnFinished,
     guard(id) { const l = lobbies.get(id); return () => Boolean(l && lobbies.get(id) === l); },
     // Ignored (no notice) when repeated within 500 ms: each one serializes the whole state, looks included (L-02).
     sync(id) { const l = lobbyOf(id); if (clock() - (l.lastSyncAt || 0) < 500) return; l.lastSyncAt = clock(); send(l); },

@@ -471,7 +471,30 @@ test("04.07: if ms-character never closes, the apply ceiling lifts and closes th
 test("04.07: the client sends nothing the server could use as an authorisation", () => {
   const h = harness({ trace: hit }); h.open(); arrivedAt(h, "hogsmeade");
   h.viewHandlers.confirm({ id: "hogsmeade" }); h.state({ status: "applying", selectedId: "hogsmeade" }); h.state({ status: "closed" }); h.advance(2000);
-  same(h.named("emitServer").map(call => call[1]), ["ms-spawn:opened", "ms-spawn:select", "ms-spawn:arrived", "ms-spawn:confirm"]);
+  // 0.5.3: ms-spawn:finished carries nothing; it only lets a death ms-core deferred for this entry happen.
+  same(h.named("emitServer").map(call => call[1]), ["ms-spawn:opened", "ms-spawn:select", "ms-spawn:arrived", "ms-spawn:confirm", "ms-spawn:finished"]);
+  same(h.server("ms-spawn:finished"), [{}]);
+});
+test("0.5.3: ms-spawn:finished goes out once, after body, collision and gravity are back, and only after a confirmed entry", () => {
+  const h = harness({ trace: hit }); h.open(); arrivedAt(h, "hogsmeade");
+  h.viewHandlers.confirm({ id: "hogsmeade" }); h.state({ status: "applying", selectedId: "hogsmeade" }); h.state({ status: "closed" });
+  assert.equal(h.server("ms-spawn:finished").length, 0, "still covered: the body is not back yet");
+  h.advance(2000);
+  const order = h.calls.map(call => call[0] === "emitServer" ? call[1] : call[0]);
+  const shown = order.lastIndexOf("setVisibility"), finished = order.indexOf("ms-spawn:finished");
+  assert.ok(shown >= 0 && finished > shown, "reported after setVisibility(true)");
+  assert.equal(h.server("ms-spawn:finished").length, 1);
+  h.state({ status: "closed" }); h.advance(2000);
+  assert.equal(h.server("ms-spawn:finished").length, 1, "never twice");
+  // A selection that ends without a confirm (cancel, fallback) owes nothing.
+  const cancelled = harness({ trace: hit }); cancelled.open(); cancelled.select("hogsmeade");
+  cancelled.state({ status: "closed" }); cancelled.advance(2000);
+  assert.equal(cancelled.server("ms-spawn:finished").length, 0);
+  // The apply ceiling (ms-character never closed) owes nothing either: the server would not take it.
+  const ceiling = harness({ trace: hit }); ceiling.open(); arrivedAt(ceiling, "hogsmeade");
+  ceiling.viewHandlers.confirm({ id: "hogsmeade" }); ceiling.state({ status: "applying", selectedId: "hogsmeade" });
+  ceiling.advance(61000);
+  assert.equal(ceiling.server("ms-spawn:finished").length, 0);
 });
 test("a re-open (selection restarted) hands the camera back, keeps the body hidden and drops the cover", () => {
   const h = harness({ trace: () => null }); h.open(); h.select("hogsmeade"); h.clear();

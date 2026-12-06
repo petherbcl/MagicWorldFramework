@@ -108,8 +108,14 @@ function loadConfig(env = process.env, options = {}) {
     // Death and respawn (0.10.0, moved from ms-character). true: a dead player respawns by the game's own rules (full
     // health). false: nobody respawns on their own and Core.Players.revive(playerId, health) decides the health they get up with.
     respawn: boolean(env, "MS_RESPAWN_ENABLED", true),
+    // A character saved dead whose entry is still being presented (enterGame with deferDeath, e.g. the ms-spawn cover with the
+    // body hidden and no collision) goes down on Players.finishEntry, or after this long at the latest (ms-core 0.11.0).
+    // Above ms-spawn's longest finish (area timeout up to 60 s plus the fade), so an honest client always finishes first.
+    deferredDeathMs: 90000,
     // Ambient NPC crowd (students, townsfolk, seat fillers), applied by each client once the session starts.
     population: Object.freeze({ ambient: boolean(env, "MS_AMBIENT_POPULATION", true), density: density(env, "MS_POPULATION_DENSITY", 1) }),
+    // Hide every native map/minimap icon (shops, Floo Flames, collectibles, quests...), applied by each client (ms-core 0.11.0).
+    hideNativeMapIcons: boolean(env, "MS_HIDE_NATIVE_MAP_ICONS", false),
     lockedMenuPages: parseMenuPages(env.MS_LOCKED_MENU_PAGES === undefined ? DEFAULT_LOCKED_MENU_PAGES : env.MS_LOCKED_MENU_PAGES),
     approvalTimeoutMs: integer(env, "MS_APPROVAL_TIMEOUT_SECONDS", 1800, 60, 86400) * 1000,
     accessPollMs: integer(env, "MS_ACCESS_POLL_SECONDS", 5, 1, 60) * 1000,
@@ -121,6 +127,13 @@ function loadConfig(env = process.env, options = {}) {
     outageGraceMs: 5 * 60 * 1000,
     // R-02: native handshake semaphore (concurrent jobs, waiting queue, per-job timeout).
     admission: Object.freeze({ concurrency: 3, maxQueue: 256, taskTimeoutMs: 15000 }),
+    // Client Utils player queries (0.11.0): per-player bucket, radius cap and how far from the requester the coords may be (cm).
+    playerQuery: Object.freeze({ burst: 10, refillMs: 200, maxDistance: 5000, maxOffset: 5000, maxResults: 32 }),
+    // Callback export (0.11.0): per-player bucket for requests and replies, JSON size cap (characters) for arguments and results,
+    // server -> client timeout and how many of those may wait per player.
+    callbacks: Object.freeze({ burst: 20, refillMs: 100, maxPayload: 16384, timeoutMs: 10000, maxPendingPerPlayer: 32 }),
+    // Commands export (0.11.0): per-player bucket over every registered chat command.
+    commands: Object.freeze({ burst: 5, refillMs: 1000 }),
     quarantineWorldBase: 3000000000,
     spawn: { position: { x: 385396, y: -480395.75, z: -77138.5 }, yaw: -126.9 },
     rolePermissions: { player: ["users.metadata.self"],

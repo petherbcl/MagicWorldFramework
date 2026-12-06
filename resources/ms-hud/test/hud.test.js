@@ -119,13 +119,13 @@ for (const target of DIALECTS.filter(item => item.name === "postgres")) describe
       const widgetKeys = layoutLib.WIDGET_IDS.flatMap(id => ["anchor", "dx", "dy", "scale", "visible"].map(key => `layout.widgets.${id}.${key}`));
       const expected = ["v", "identity", "identity.name", "identity.house", "identity.role", "clock", "clock.h", "clock.m", "clock.s", "clock.scale", "money",
         "hiddenWidgets", "layout", "layout.version", "layout.toastDuration", "layout.widgets", ...layoutLib.WIDGET_IDS.map(id => `layout.widgets.${id}`), ...widgetKeys,
-        "layoutSource", "keys", "keys.edit", "keys.toggle", "native", "native.hide", "native.keep"].sort();
+        "layoutSource", "keys", "keys.edit", "native", "native.hide", "native.keep"].sort();
       const allPaths = value => { const out = []; (function walk(v, at) { if (v !== null && typeof v === "object" && !Array.isArray(v)) { if (at) out.push(at); for (const k of Object.keys(v)) walk(v[k], at ? `${at}.${k}` : k); } else out.push(at); })(value, ""); return [...new Set(out)].sort(); };
       assert.deepEqual(allPaths(message.payload), expected);
       const json = JSON.stringify(message.payload);
       for (const secret of ["userId", "sessionId", "characterId", "SECRET_STATE", "moderator", "state", "\"555\"", "\"777\""]) assert.ok(!json.includes(secret), secret);
       assert.deepEqual(message.payload.identity, { name: "Harry Potter", house: "Gryffindor", role: null });
-      assert.deepEqual(message.payload.keys, { edit: "f6", toggle: "f7" });
+      assert.deepEqual(message.payload.keys, { edit: "f6" });
       assert.deepEqual(message.payload.native, { hide: ["GroupA", "GroupB"], keep: [] });
       assert.deepEqual(message.payload.hiddenWidgets, []);
       assert.equal(message.payload.v, 1);
@@ -675,6 +675,29 @@ for (const target of DIALECTS.filter(item => item.name === "postgres")) describe
       assert.deepEqual(env.named("ms-hud:suppress").map(m => m.payload), [{ hidden: true }]);
       env.hud.sessionEnded({ sessionId: "555" });
       assert.deepEqual(env.hud.api.setHidden(1, "scene", false), { ok: false, code: "NO_HUD" });
+    });
+  });
+
+  describe("(p4) toggle (/hud, 0.3.0)", () => {
+    test("an active session gets one empty ms-hud:toggle per call; the server keeps no hidden state", async () => {
+      await env.activate();
+      assert.equal(env.hud.toggle(1), true);
+      assert.equal(env.hud.toggle(1), true);
+      assert.deepEqual(env.named("ms-hud:toggle", 1).map(m => m.payload), [{}, {}]);
+      assert.equal(env.named("ms-hud:suppress").length, 0, "independent of setHidden");
+    });
+    test("nothing is sent without a session, while opening, after the end or to a stale session", async () => {
+      assert.equal(env.hud.toggle(1), false);
+      assert.equal(await env.hud.open(env.join()), true);
+      assert.equal(env.hud.toggle(1), false, "still opening (no ack)");
+      assert.equal(env.hud.opened(1), true);
+      env.players.get(1).playing = false; // ms-character no longer has the character in play
+      assert.equal(env.hud.toggle(1), false);
+      assert.equal(env.hud.has(1), false, "the stale session is closed");
+      await env.activate({ playerId: 2, sessionId: "556", userId: "2" });
+      env.hud.sessionEnded({ sessionId: "556" });
+      assert.equal(env.hud.toggle(2), false);
+      assert.equal(env.named("ms-hud:toggle").length, 0);
     });
   });
 

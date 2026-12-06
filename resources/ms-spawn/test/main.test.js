@@ -61,7 +61,7 @@ test("resourceStart registers the Spawn export and isReady turns true; resourceS
   const h = harness(); t.after(h.restore);
   h.start();
   const api = h.exportsRegistered["ms-spawn:Spawn"];
-  assert.equal(api.isReady(), true); assert.equal(api.version, "0.5.2");
+  assert.equal(api.isReady(), true); assert.equal(api.version, "0.5.3");
   assert.deepEqual(plain(api.locations()), [{ id: "hogsmeade", name: "Hogsmeade" }, { id: "patio", name: "Pátio" }]);
   assert.ok(h.logs.some(line => line.includes("ms-spawn ready")));
   h.stop(); assert.equal(api.isReady(), false);
@@ -97,6 +97,10 @@ test("a full flow: select, arrived, confirm emits ms:spawnSelected; characterRea
   assert.deepEqual(plain(h.serverEvents.at(-1)), { name: "ms:spawnSelected", payload: { playerId: 1, sessionId: "s1", destination: { x: 1, y: 2, z: 3, yaw: 4 } } });
   h.handlers["ms:characterReady"]({ playerId: 1, sessionId: "s1" });
   assert.deepEqual(states(player).at(-1), { status: "closed" });
+  // 0.5.3: the client reports the end of the presentation once; the payload is never read.
+  h.clientHandlers["ms-spawn:finished"](player, { playerId: 99, sessionId: "x" });
+  h.clientHandlers["ms-spawn:finished"](player, {});
+  assert.deepEqual(plain(h.serverEvents.filter(e => e.name === "ms:spawnFinished")), [{ name: "ms:spawnFinished", payload: { playerId: 1, sessionId: "s1" } }]);
 });
 test("malformed client payloads never throw and never change state", async t => {
   const h = harness(); t.after(h.restore); h.start();

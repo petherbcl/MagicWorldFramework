@@ -10,9 +10,9 @@ const load = (env = {}) => loadConfig(env, { envFile: null });
 const code = expected => ({ name: "HudConfigError", code: expected });
 const SERVER_DIR = path.join(__dirname, "..", "server");
 
-test("defaults: keys f6/f7, nothing hidden, no role labels, frozen in depth", () => {
+test("defaults: edit key f6 (no toggle key: /hud since 0.3.0), nothing hidden, no role labels, frozen in depth", () => {
   const config = load();
-  assert.deepEqual({ ...config.keys }, { edit: "f6", toggle: "f7" });
+  assert.deepEqual({ ...config.keys }, { edit: "f6" });
   assert.deepEqual([...config.nativeHide], []);
   assert.deepEqual([...config.nativeKeep], []);
   assert.deepEqual([...config.roleLabels], []);
@@ -28,33 +28,27 @@ test("hardcoded constants match the plan", () => {
   assert.equal(LIMITS.ROLE_POLL_MS, 5000);
   assert.equal(load().limits, LIMITS);
 });
-test("empty values fall back to the default keys", () => {
-  for (const env of [{ MS_HUD_EDIT_KEY: "", MS_HUD_TOGGLE_KEY: "" }, { MS_HUD_EDIT_KEY: "   ", MS_HUD_TOGGLE_KEY: "\t" }]) {
-    assert.deepEqual({ ...load(env).keys }, { edit: "f6", toggle: "f7" });
-  }
+test("empty values fall back to the default key", () => {
+  for (const value of ["", "   ", "	"]) assert.deepEqual({ ...load({ MS_HUD_EDIT_KEY: value }).keys }, { edit: "f6" });
 });
 test("every allow-listed key is accepted, lower-cased and trimmed", () => {
   const keys = ["f5", "f6", "f7", "f8", "insert", "delete", "home", "end", "pageup", "pagedown"];
   for (let i = 0; i <= 9; i++) keys.push(`numpad${i}`, `num${i}`);
-  for (const key of keys) assert.equal(load({ MS_HUD_EDIT_KEY: ` ${key.toUpperCase()} `, MS_HUD_TOGGLE_KEY: key === "f8" ? "f5" : "f8" }).keys.edit, key);
+  for (const key of keys) assert.equal(load({ MS_HUD_EDIT_KEY: ` ${key.toUpperCase()} ` }).keys.edit, key);
 });
 test("keys outside the allow-list throw KEY_INVALID", () => {
   for (const key of ["a", "1", "space", "enter", "tab", "up", "escape", "f0", "f13", "f05", "f 6", "numpad10", "num", "ctrl+f6", "f6,f7", "esc"]) {
     assert.throws(() => load({ MS_HUD_EDIT_KEY: key }), code("KEY_INVALID"), key);
-    assert.throws(() => load({ MS_HUD_TOGGLE_KEY: key }), code("KEY_INVALID"), key);
   }
 });
 test("f1..f4 and f9..f12 throw KEY_RESERVED", () => {
   for (const key of ["f1", "f2", "f3", "f4", " F2 ", "f9", "f10", "f11", "f12", " F11 "]) {
     assert.throws(() => load({ MS_HUD_EDIT_KEY: key }), code("KEY_RESERVED"), key);
-    assert.throws(() => load({ MS_HUD_TOGGLE_KEY: key }), code("KEY_RESERVED"), key);
   }
 });
-test("equal keys after lower-casing and trimming throw KEY_CONFLICT", () => {
-  assert.throws(() => load({ MS_HUD_EDIT_KEY: "F6", MS_HUD_TOGGLE_KEY: " f6 " }), code("KEY_CONFLICT"));
-  assert.throws(() => load({ MS_HUD_EDIT_KEY: "f7" }), code("KEY_CONFLICT")); // toggle defaults to f7
-  assert.throws(() => load({ MS_HUD_TOGGLE_KEY: "f6" }), code("KEY_CONFLICT")); // edit defaults to f6
-  assert.deepEqual({ ...load({ MS_HUD_EDIT_KEY: "f8", MS_HUD_TOGGLE_KEY: "num8" }).keys }, { edit: "f8", toggle: "num8" });
+test("MS_HUD_TOGGLE_KEY is no longer read (0.3.0): any value, even an invalid one, is ignored and f7 is free for the edit key", () => {
+  for (const value of ["f7", "f6", "f1", "garbage", ""]) assert.deepEqual({ ...load({ MS_HUD_TOGGLE_KEY: value }).keys }, { edit: "f6" }, value);
+  assert.deepEqual({ ...load({ MS_HUD_EDIT_KEY: "f7" }).keys }, { edit: "f7" });
 });
 test("errors never carry configuration values", () => {
   assert.throws(() => load({ MS_HUD_EDIT_KEY: "secret-value" }), error => error.code === "KEY_INVALID" && !error.message.includes("secret-value"));
@@ -149,7 +143,8 @@ test("MS_HUD_ROLE_LABELS invalid values throw ROLE_LABELS_INVALID", () => {
 
 test("the .env.example defaults are valid and match the documented defaults", () => {
   const config = loadConfig({}, { envFile: path.join(__dirname, "..", ".env.example") });
-  assert.deepEqual({ ...config.keys }, { edit: "f6", toggle: "f7" });
+  assert.deepEqual({ ...config.keys }, { edit: "f6" });
+  assert.equal(/^MS_HUD_TOGGLE_KEY=/m.test(fs.readFileSync(path.join(__dirname, "..", ".env.example"), "utf8")), false);
   assert.deepEqual([...config.nativeHide], []);
   assert.deepEqual([...config.roleLabels], []);
 });
@@ -167,9 +162,9 @@ test("process env overrides the .env file", () => {
   const file = path.join(dir, ".env");
   try {
     fs.writeFileSync(file, "MS_HUD_EDIT_KEY=f5\nMS_HUD_TOGGLE_KEY=f8\nMS_HUD_NATIVE_HIDE=Health\n");
-    assert.deepEqual({ ...loadConfig({}, { envFile: file }).keys }, { edit: "f5", toggle: "f8" });
+    assert.deepEqual({ ...loadConfig({}, { envFile: file }).keys }, { edit: "f5" });
     const merged = loadConfig({ MS_HUD_EDIT_KEY: "f6", MS_HUD_NATIVE_HIDE: "*" }, { envFile: file });
-    assert.deepEqual({ ...merged.keys }, { edit: "f6", toggle: "f8" });
+    assert.deepEqual({ ...merged.keys }, { edit: "f6" });
     assert.deepEqual([...merged.nativeHide], ["*"]);
     fs.writeFileSync(file, "﻿MS_HUD_EDIT_KEY=f8\n");
     assert.equal(loadConfig({}, { envFile: file }).keys.edit, "f8");
@@ -178,7 +173,7 @@ test("process env overrides the .env file", () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 test("a missing .env file is fine and an unreadable one fails closed", () => {
-  assert.deepEqual({ ...loadConfig({}, { envFile: path.join(os.tmpdir(), "does-not-exist-ms-hud.env") }).keys }, { edit: "f6", toggle: "f7" });
+  assert.deepEqual({ ...loadConfig({}, { envFile: path.join(os.tmpdir(), "does-not-exist-ms-hud.env") }).keys }, { edit: "f6" });
   assert.throws(() => loadConfig({}, { envFile: os.tmpdir() }), code("ENV_FILE_UNREADABLE"));
 });
 test("no database variable is read: server/ never touches process.env, MS_SQL or MS_DATABASE", () => {
@@ -196,7 +191,7 @@ test("no database variable is read: server/ never touches process.env, MS_SQL or
 });
 test("package.json matches the manifest of the plan", () => {
   const pkg = require("../package.json");
-  assert.equal(pkg.version, "0.2.0");
+  assert.equal(pkg.version, "0.3.0");
   assert.equal(pkg.engines.node, ">=22.13.0");
   assert.deepEqual(pkg.mafiahub.resourceDependencies, ["ms-sql", "ms-core", "ms-character"]);
   assert.deepEqual(pkg.mafiahub.exports, ["Hud"]);

@@ -12,14 +12,16 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const same = (actual, expected) => assert.deepStrictEqual(plain(actual), plain(expected));
 const SOURCE = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
 
-const SESSION = { sessionId: "s1", status: "ready", customMenu: true, lockedMenuPages: [], disabledGameMenus: [], population: null };
+// "map" locked = the Map button and the pause hold of 0.9.0; without it the client is in ESC mode (see the ESC mode tests).
+const SESSION = { sessionId: "s1", status: "ready", customMenu: true, lockedMenuPages: ["map"], disabledGameMenus: [], population: null };
 const AVAIL = { sessionId: "s1", enabled: true, actions: { map: true, settings: true } };
 const STATE = {
   v: 1, character: { name: "Elowen Ashby", house: "Ravenclaw", year: 5 }, account: { id: "1042", role: "player" }, money: 1250,
   clock: { h: 14, m: 35 }, playtime: { totalMinutes: 4325, sessionMinutes: 47 }, stats: [{ id: "lastSession", value: "2026-12-01T21:30:00.000Z" }],
 };
 
-function harness({ createView = null, previewId = 7, previewThrows = false, labels = {}, destroyViewThrows = false, emitServerThrows = false, foreign = {} } = {}) {
+function harness({ createView = null, previewId = 7, previewThrows = false, labels = {}, destroyViewThrows = false, emitServerThrows = false, foreign = {},
+  mapCategories = ["fasttravel", "locationshogsmeade"], mapIcons = {} } = {}) {
   const calls = [], handlers = {}, viewHandlers = new Map(), keys = [], logs = [];
   let timers = [], nextTimer = 1, now = 10000, nextView = 1;
   const alive = new Set();
@@ -61,12 +63,19 @@ function harness({ createView = null, previewId = 7, previewThrows = false, labe
     },
     Game: {
       setMenuPageEnabled: (page, on) => rec("page", page, on), setPauseMenuEnabled: on => rec("pause", on),
+      setKeySwallowed: (key, on) => { rec("swallow", key, on); if (foreign.swallowThrows) throw new Error("boom"); },
       setActionScreenEnabled: () => {}, setToolWheelEnabled: () => {}, notify: () => {},
       // `foreign.pause` / `foreign.pages` model another resource keeping a hold shut (the native check then stays false).
       isPauseMenuEnabled: () => !foreign.pause, isMenuPageEnabled: page => !(foreign.pages || []).includes(page),
       pauseMenuState: () => ({ enabled: true, locked: false, holders: [] }),
     },
     World: { setAmbientPopulation: () => {}, setPopulationDensity: () => {} },
+    // `mapIcons.categoriesThrows` / `mapIcons.failing` (category names whose setHidden throws) model engine failures.
+    MapIcons: {
+      categories: () => { rec("mapCategories"); if (mapIcons.categoriesThrows) throw new Error("boom"); return mapCategories; },
+      setHidden: (target, hidden) => { rec("mapHidden", target, hidden); if ((mapIcons.failing || []).includes(target)) throw new Error("boom"); },
+      reset: () => rec("mapReset"),
+    },
   };
   vm.runInNewContext(SOURCE, sandbox, { filename: "client/main.js" });
   const advance = ms => {
@@ -599,4 +608,132 @@ test("a throwing Game.setPauseMenuEnabled fails the hand-off and never escapes",
   const h = harness(); h.session(HELD);
   h.fire("ms-core:menu:availability", AVAIL); h.press(); h.page("ms-menu:ready"); h.fire("ms-core:menu:state", STATE);
   assert.doesNotThrow(() => h.page("ms-menu:action", { id: "map" }));
+});
+
+// ---- ESC mode (ms-core 0.11.0): "map" not in MS_LOCKED_MENU_PAGES keeps M with the game --------------------------------------------
+const FREE = { ...SESSION, lockedMenuPages: [] };
+const swallowCalls = h => h.names("swallow").map(c => c.join(":"));
+
+test("ESC mode: availability swallows ESC instead of the pause hold, the Map button is hidden and M is never bound", () => {
+  const h = harness();
+  h.session(FREE);
+  assert.deepEqual(pauseCalls(h), [false], "the pause hold of 0.9.0 until the menu is available");
+  assert.equal(h.names("swallow").length, 0);
+  h.clear(); h.fire("ms-core:menu:availability", { ...AVAIL, actions: { map: false, settings: true } });
+  assert.deepEqual(swallowCalls(h), ["escape:true"]);
+  assert.deepEqual(pauseCalls(h), [true], "M (and the native map) back to the game");
+  h.session(FREE);   // repeated payloads keep it
+  assert.deepEqual(swallowCalls(h), ["escape:true"]);
+  assert.equal(pauseCalls(h).at(-1), true);
+  h.press(); h.page("ms-menu:ready"); h.fire("ms-core:menu:state", STATE);
+  const state = h.toPage("ms-menu:state").at(-1);
+  same(state.actions, { map: { enabled: false, hidden: true }, settings: { enabled: true, keyLabel: "Escape" } });
+  h.clear(); h.page("ms-menu:action", { id: "map" });
+  same(h.toPage("ms-menu:transition"), [{ id: "map", state: "failed" }]);
+  assert.equal(h.names("pause", "swallow", "bind").length, 0);
+  assert.ok(!h.keys.some(entry => entry.key === "m"));
+});
+
+test("ESC mode ends with the session, with map locked again or pauseMenu disabled, and on resource stop", () => {
+  const exits = {
+    "session lost": h => h.session({ ...FREE, status: "checkingAccess" }),
+    "map locked": h => h.session(SESSION),
+    "pauseMenu disabled": h => h.session({ ...FREE, disabledGameMenus: ["pauseMenu"] }),
+    "unavailable": h => h.fire("ms-core:menu:availability", { ...AVAIL, enabled: false }),
+    "resourceStop": h => h.fire("resourceStop", "ms-core"),
+  };
+  for (const [label, exit] of Object.entries(exits)) {
+    const h = harness(); h.session(FREE); h.fire("ms-core:menu:availability", AVAIL); h.clear();
+    exit(h);
+    assert.deepEqual(swallowCalls(h), ["escape:false"], label + ": ESC given back once");
+    if (label !== "resourceStop") assert.equal(pauseCalls(h).at(-1), false, label + ": pause hold again");
+  }
+});
+
+test("ESC mode Settings: ESC goes back to the game, the pause hold follows the press, the next ESC or M restores ESC mode", () => {
+  for (const next of ["escape", "m"]) {
+    const h = openWith(FREE);
+    h.page("ms-menu:action", { id: "settings" });
+    assert.deepEqual(swallowCalls(h), ["escape:false"]);
+    assert.deepEqual(pauseCalls(h), [true]);
+    same(h.server("ms-core:menu:action"), [{ id: "settings", keyLabel: "Escape" }]);
+    h.advance(150); h.clear();
+    h.press(); h.advance(600);   // the native key: the game opens its pause menu
+    assert.deepEqual(pauseCalls(h), [false], "held so ESC closes the native menu (S2)");
+    assert.equal(h.names("swallow").length, 0, "ESC still reaches the game");
+    assert.ok(h.named("bind").some(c => c[1] === "m"));
+    h.clear();
+    if (next === "escape") h.press(); else h.pressKey("m");
+    assert.deepEqual(swallowCalls(h), ["escape:true"], next);
+    assert.deepEqual(pauseCalls(h), [true], next);
+    assert.ok(h.named("unbind").some(c => c[1] === "m"), next);
+    assert.equal(h.named("createView").length, 0, next + ": that key never opens our menu");
+    h.press();
+    assert.equal(h.named("createView").length, 1, next + ": the ESC after it opens our menu (M clears swallowNextEscape)");
+  }
+});
+
+test("ESC mode Settings without a press: the window ends the hand-off straight back to ESC mode", () => {
+  const h = openWith(FREE);
+  h.page("ms-menu:action", { id: "settings" }); h.clear();
+  h.advance(10000);
+  assert.deepEqual(swallowCalls(h), ["escape:true"]);
+  assert.deepEqual(pauseCalls(h), [true]);
+  assert.ok(!h.keys.some(entry => entry.key === "m"));
+});
+
+test("ESC mode: a throwing Game.setKeySwallowed falls back to the pause hold and never escapes", () => {
+  const h = harness({ foreign: { swallowThrows: true } });
+  assert.doesNotThrow(() => { h.session(FREE); h.fire("ms-core:menu:availability", AVAIL); });
+  assert.equal(pauseCalls(h).at(-1), false, "ESC must not open the native menu and ours at once");
+  h.press();
+  assert.equal(h.named("createView").length, 1, "the menu still opens");
+});
+
+// ---- Native map icons (MS_HIDE_NATIVE_MAP_ICONS, ms-core 0.11.0) ----------------------------------------------------------------
+test("map icons: flag off (or missing) never touches MapIcons", () => {
+  const h = harness();
+  h.session({ ...SESSION, hideNativeMapIcons: false });
+  h.session(SESSION);
+  same(h.named("mapCategories", "mapHidden", "mapReset"), []);
+});
+test("map icons: flag on hides every category once, also before ready, and repeated payloads do not repeat it", () => {
+  const h = harness();
+  h.session({ ...SESSION, status: "registering", hideNativeMapIcons: true });
+  same(h.names("mapHidden"), [["fasttravel", true], ["locationshogsmeade", true]]);
+  h.clear();
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  same(h.names("mapHidden"), []);
+});
+test("map icons: a later payload with the flag off gives back exactly what was hidden", () => {
+  const h = harness();
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  h.clear();
+  h.session({ ...SESSION, hideNativeMapIcons: false });
+  same(h.names("mapHidden"), [["fasttravel", false], ["locationshogsmeade", false]]);
+  h.clear();
+  h.session({ ...SESSION, hideNativeMapIcons: false });
+  same(h.named("mapCategories", "mapHidden"), []);
+});
+test("map icons: failures are logged, never block the session flow, and a failed category is retried on the next payload", () => {
+  const broken = harness({ mapIcons: { categoriesThrows: true } });
+  broken.session({ ...SESSION, hideNativeMapIcons: true });
+  assert.ok(broken.logs.some(line => line.includes("map icon categories failed")));
+  assert.ok(broken.names("restoreInput").length > 0);
+  const failing = { failing: ["fasttravel"] };
+  const h = harness({ mapIcons: failing });
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  assert.ok(h.logs.some(line => line.includes("'fasttravel' hide failed")));
+  failing.failing = [];
+  h.clear();
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  same(h.names("mapHidden"), [["fasttravel", true]]);
+});
+test("map icons: resource stop resets this resource's rules; another resource's stop does not", () => {
+  const h = harness();
+  h.session({ ...SESSION, hideNativeMapIcons: true });
+  h.fire("resourceStop", "other");
+  same(h.named("mapReset"), []);
+  h.fire("resourceStop", "ms-core");
+  same(h.named("mapReset"), [["mapReset"]]);
 });

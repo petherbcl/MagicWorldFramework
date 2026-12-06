@@ -21,7 +21,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
   };
   // Custom ESC menu (plan TASK-04): pure state machine composed here; with the flag off it is inert.
   const menu = createMenu({ enabled: config.customMenu === true, settings: config.menu, disabledGameMenus: config.disabledGameMenus || [],
-    sessions, current, send: (s, name, payload) => game.send(s.player, name, payload), emit: event,
+    lockedMenuPages: config.lockedMenuPages || [], sessions, current, send: (s, name, payload) => game.send(s.player, name, payload), emit: event,
     providers: menuOptions.providers || {}, logger, clock });
   const snapshot = s => ({ sessionId: s.sessionId, playerId: s.playerId, userId: s.userId,
     status: s.status, authenticated: s.authenticated,
@@ -40,7 +40,8 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     game.send(s.player, "ms-core:session", { sessionId: s.sessionId, status: s.status, serverKey: config.serverKey,
       userId: s.userId, allowlist: s.user?.allowlist || null, formUrl: formUrl(s.userId),
       lockedMenuPages: config.lockedMenuPages || [], disabledGameMenus: config.disabledGameMenus || [],
-      population: config.population || null, customMenu: config.customMenu === true });
+      population: config.population || null, customMenu: config.customMenu === true,
+      hideNativeMapIcons: config.hideNativeMapIcons === true });
     if (s.status === "awaitingCredentialStorage" && s.newCredential) {
       game.send(s.player, "ms-core:credential", { sessionId: s.sessionId, serverKey: config.serverKey, credential: s.newCredential });
     }
@@ -258,6 +259,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
   async function tick() {
     if (checking || closing) return; checking = true;
     try {
+      settleDeferredDeaths(); // no database involved: runs during outages too
       let up = databaseReady();
       if (!up) noteOutage();
       for (const s of [...sessions.values()]) {
@@ -303,6 +305,29 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     const s = inGame(playerId); if (!s || game.isDead(s.player)) return false;
     event("ms:playerRevived", { ...gameInfo(s), health: null, source: "game" }); return true;
   }
+  // A character saved dead whose entry is still being presented (enterGame with deferDeath) goes down here: on finishEntry, or
+  // from tick() once config.deferredDeathMs passes. Dying while the body is hidden and without collision (ms-spawn's cover) left
+  // the dead body invisible, so the death waits until the presentation is over. Already dead (killed meanwhile): nothing to do.
+  const deferredDeathMs = config.deferredDeathMs ?? 90000;
+  function applyDeferredDeath(s) {
+    if (!s.pendingDeath) return false;
+    s.pendingDeath = null;
+    if (!game.isDead(s.player)) game.kill(s.player);
+    return true;
+  }
+  function finishEntry(playerId, sessionId) {
+    const s = inGame(playerId);
+    if (!s || typeof sessionId !== "string" || s.sessionId !== sessionId) return false;
+    return applyDeferredDeath(s);
+  }
+  function settleDeferredDeaths() {
+    for (const s of [...sessions.values()]) {
+      if (!s.pendingDeath || clock() < s.pendingDeath.until) continue;
+      if (!inGame(s.playerId) || sessions.get(s.playerId) !== s) { s.pendingDeath = null; continue; }
+      logger.error("[ms-core] entry never finished: applying the deferred death");
+      try { applyDeferredDeath(s); } catch { /* the native player may be gone; the session end cleans up */ }
+    }
+  }
   function revive(playerId, health) {
     const s = session(playerId); check(s.status === "ready" && s.game, "NOT_IN_GAME");
     check(health === "max" || (Number.isFinite(health) && health >= 1 && health <= HEALTH_MAX), "INVALID_HEALTH");
@@ -318,7 +343,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     try { if (e.noCollision.size) applyNoCollision(s, false); } catch { /* player already gone */ }
   }
   const api = Object.freeze({
-    version: "0.10.0",
+    version: "0.11.0",
     Menu: menu.api,
     Users: Object.freeze({
       get: id => sessions.has(id) ? clone(snapshot(sessions.get(id))) : null,
@@ -338,7 +363,8 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
       enterGame: async (playerId, input) => {
         const s = session(playerId);
         check(input && typeof input.characterId === "string" && /^[0-9]{1,19}$/.test(input.characterId) && input.sessionId === s.sessionId
-          && (input.dead === undefined || typeof input.dead === "boolean"), "INVALID_GAME_ENTRY");
+          && (input.dead === undefined || typeof input.dead === "boolean")
+          && (input.deferDeath === undefined || typeof input.deferDeath === "boolean"), "INVALID_GAME_ENTRY");
         check(s.status === "ready", "INVALID_SESSION_STATE");
         if (s.game) { check(s.game.characterId === input.characterId, "ALREADY_IN_GAME"); return clone(gameInfo(s)); }
         await access(s); // fresh roles/allowlist/ban/key from the database before the player counts as in game
@@ -348,8 +374,12 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
         s.game = { characterId: input.characterId, roles, enteredAt: new Date(clock()).toISOString() };
         // From here death and respawn are ms-core's. The rules again, in case the character's map travel reset them; a
         // character saved dead comes back down without respawn (with respawn the fresh body is already a respawn).
+        // deferDeath: the caller is still presenting the entry (hidden body, no collision); the death waits for finishEntry.
         game.applyHealthRules(s.player);
-        if (input.dead === true && config.respawn === false) game.kill(s.player);
+        if (input.dead === true && config.respawn === false) {
+          if (input.deferDeath === true) s.pendingDeath = { until: clock() + deferredDeathMs };
+          else game.kill(s.player);
+        }
         const info = gameInfo(s); event("ms:playerEnteredGame", info); menu.availability(s); return clone(info);
       },
       get: id => sessions.get(id)?.game ? clone(gameInfo(sessions.get(id))) : null,
@@ -365,6 +395,8 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
       respawn: config.respawn !== false,
       isDead: id => { const s = inGame(id); return s ? game.isDead(s.player) : false; },
       revive,
+      // The entry presentation is over (0.11.0): a death deferred by enterGame({ deferDeath: true }) happens now.
+      finishEntry,
     }),
     Allowlist: Object.freeze({
       approve: async (id, source) => { const result = await repository.setAllowlist(publicId(id), "approved", await actor(source, "allowlist.manage")); await tick(); return clone(result); },

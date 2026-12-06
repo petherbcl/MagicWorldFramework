@@ -13,9 +13,9 @@ const SOURCE = fs.readFileSync(path.join(SERVER, "main.js"), "utf8");
 const plain = value => JSON.parse(JSON.stringify(value));
 const DEFAULT_LAYOUT = () => plain(require("../server/layout").defaults());
 
-function harness({ sql = true, core = true, characters = true, config = {}, register = true } = {}) {
+function harness({ sql = true, core = true, characters = true, commands = true, config = {}, register = true } = {}) {
   const handlers = {}, clientHandlers = {}, registered = {}, serverEvents = [], logs = [], errors = [], warns = [], intervals = [];
-  const state = { sql: null, core: null, characters: null, tablesCreated: 0, createTablesError: null, saveError: null, saved: [], repoSource: null, dbReady: true, awaitError: null, awaited: [] };
+  const state = { sql: null, core: null, characters: null, commands: null, chat: [], tablesCreated: 0, createTablesError: null, saveError: null, saved: [], repoSource: null, dbReady: true, awaitError: null, awaited: [] };
   const sessions = new Map(), characterRows = new Map(), players = new Map();
   const makeCore = () => ({
     Users: { get: id => sessions.get(id) || null, isReady: id => sessions.get(id)?.ready === true },
@@ -25,6 +25,19 @@ function harness({ sql = true, core = true, characters = true, config = {}, regi
   if (sql) state.sql = { isReady: () => state.dbReady, awaitConnection: async ms => { state.awaited.push(ms); if (state.awaitError) throw state.awaitError; return true; } };
   if (core) state.core = makeCore();
   if (characters) state.characters = makeCharacters();
+  // ms-core's Commands export: only what ms-hud uses (add -> remover). `run(name, playerId)` plays the role of chatCommand.
+  const makeCommands = () => {
+    const entries = new Map();
+    return { entries,
+      add: (names, options, handler) => {
+        const name = String(names).toLowerCase();
+        if (entries.has(name)) { const error = new Error("ALREADY_REGISTERED"); error.code = "ALREADY_REGISTERED"; throw error; }
+        const entry = { options, handler }; entries.set(name, entry);
+        return () => { if (entries.get(name) === entry) entries.delete(name); };
+      },
+      run: (name, playerId) => entries.get(name).handler(playerId, {}, "/" + name) };
+  };
+  if (commands) state.commands = makeCommands();
 
   class FakeRepository {
     constructor(source) { state.repoSource = source; }
@@ -52,10 +65,12 @@ function harness({ sql = true, core = true, characters = true, config = {}, regi
         if (resource === "ms-sql" && name === "Sql") return state.sql;
         if (resource === "ms-core" && name === "Core") return state.core;
         if (resource === "ms-character" && name === "Characters") return state.characters;
+        if (resource === "ms-core" && name === "Commands") return state.commands;
         return registered[resource + ":" + name] || null;
       },
       register: (name, value) => { if (!register) return false; registered["ms-hud:" + name] = value; return true; },
     },
+    Chat: { sendToPlayer: (player, text) => state.chat.push([player.id, text]) },
     PlayerManager: { getById: id => players.get(id) || null, getAll: () => [...players.values()] },
     World: { hour: 8, minute: 30, second: 15, timeScale: 1 },
     // Same loadConfig, but the real resources/ms-hud/.env is switched off so only process.env counts.
@@ -77,7 +92,7 @@ function harness({ sql = true, core = true, characters = true, config = {}, regi
   };
   const ready = id => ({ playerId: id, sessionId: sessions.get(id).sessionId, userId: sessions.get(id).userId, characterId: "5" });
   return { handlers, clientHandlers, registered, serverEvents, logs, errors, warns, intervals, state, sessions, characterRows, players, join, ready, flush, settle,
-    makePlayer, sandbox,
+    makePlayer, sandbox, makeCommands,
     start: () => handlers.resourceStart("ms-hud"), stop: () => handlers.resourceStop("ms-hud"),
     api: () => registered["ms-hud:Hud"] };
 }
@@ -95,7 +110,7 @@ test("resourceStart awaits ms-sql, creates tables, registers the frozen Hud expo
   assert.equal(h.state.repoSource(), h.state.sql);
   assert.equal(Object.isFrozen(api), true);
   assert.deepEqual(Object.keys(api).sort(), ["getMoney", "isReady", "notify", "setHidden", "setMoney", "setWidgetHidden", "version"]);
-  assert.equal(api.version, "0.2.0"); assert.equal(api.isReady(), true);
+  assert.equal(api.version, "0.3.0"); assert.equal(api.isReady(), true);
   assert.equal(h.intervals.length, 1); assert.equal(h.intervals[0].ms, 250); assert.equal(h.intervals[0].unrefd, true);
   assert.ok(h.logs.some(line => line.includes("HUD ready")));
   h.stop();
@@ -367,6 +382,52 @@ test("exports are resolved lazily: a reloaded ms-core or ms-character is used, n
   // While ms-core is gone nothing is sent and nothing throws.
   h.state.core = null;
   assert.doesNotThrow(() => h.intervals[0].fn());
+  h.stop();
+});
+test("/hud is registered through ms-core's Commands (resource ms-hud, default inGame access) and sends ms-hud:toggle", async () => {
+  const h = await started();
+  const entry = h.state.commands.entries.get("hud");
+  assert.ok(entry, "/hud is registered");
+  assert.equal(entry.options.resource, "ms-hud");
+  assert.equal(entry.options.access, undefined, "default access: a character in game");
+  assert.equal(entry.options.permission, undefined, "every player may use it");
+  const player = h.join(1);
+  h.handlers["ms:characterReady"](h.ready(1)); await h.settle();
+  h.clientHandlers["ms-hud:opened"](player, {});
+  h.state.commands.run("hud", 1); h.state.commands.run("hud", 1);
+  assert.deepEqual(messages(player, "ms-hud:toggle"), [{}, {}]);
+  assert.deepEqual(h.state.chat, []);
+  h.stop();
+});
+test("/hud without an active HUD answers in pt-PT and sends nothing", async () => {
+  const h = await started();
+  const player = h.join(1);
+  h.state.commands.run("hud", 1); // no HUD opened yet
+  h.handlers["ms:characterReady"](h.ready(1)); await h.settle();
+  h.state.commands.run("hud", 1); // opening, not acked
+  assert.deepEqual(messages(player, "ms-hud:toggle"), []);
+  assert.deepEqual(h.state.chat, [[1, "O HUD não está disponível de momento."], [1, "O HUD não está disponível de momento."]]);
+  h.stop();
+});
+test("/hud is removed on stop and registered again after a restart of ms-hud or of ms-core", async () => {
+  const h = await started();
+  h.stop();
+  assert.equal(h.state.commands.entries.has("hud"), false);
+  await h.start();
+  assert.equal(h.state.commands.entries.has("hud"), true, "a second start does not throw ALREADY_REGISTERED");
+  h.state.commands = h.makeCommands(); // "ensure ms-core": a brand new, empty registry
+  h.handlers.resourceStart("ms-core");
+  assert.equal(h.state.commands.entries.has("hud"), true);
+  assert.equal(h.api() !== null, true);
+  h.stop();
+  h.handlers.resourceStart("ms-core"); // ms-hud is stopped: nothing is registered
+  assert.equal(h.state.commands.entries.has("hud"), false);
+});
+test("without the Commands export (an older ms-core) ms-hud still starts, logs once and has no /hud", async () => {
+  const h = await started({ commands: false });
+  assert.ok(h.api());
+  assert.ok(h.errors.some(line => line.includes("Commands export is unavailable")));
+  assert.ok(h.logs.some(line => line.includes("HUD ready")));
   h.stop();
 });
 test("main.js holds no business logic: it neither reads the environment nor names a database variable", () => {

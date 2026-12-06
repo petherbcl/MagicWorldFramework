@@ -6,7 +6,7 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
-const EXPECTED = "0.10.0";
+const EXPECTED = "0.11.0";
 
 // The four places that must always move together (CLAUDE.md "Version bumps").
 test("package.json, api.version, docs/MS_CORE.md and types/core.d.ts all say the same version", () => {

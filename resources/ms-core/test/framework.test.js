@@ -389,6 +389,43 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
       assert.equal(on.health.some(c => c[0] === "kill"), false, "with respawn the fresh body counts as respawned");
       assert.equal(on.core.api.Players.respawn, true);
     });
+    test("deferDeath: a character saved dead goes down on finishEntry (same session only, once), not at enterGame", async t => {
+      const { state, overrides } = mortal();
+      const f = await fixture(t, { ...overrides, kill(p) { f.health.push(["kill", p.id]); state.dead = true; } }, { config: { ...config, respawn: false } });
+      const a = await f.ready(1), kills = () => f.health.filter(c => c[0] === "kill").length;
+      await assert.rejects(f.core.api.Players.enterGame(1, { sessionId: a.sessionId, characterId: "42", dead: true, deferDeath: "yes" }), { code: "INVALID_GAME_ENTRY" });
+      await f.core.api.Players.enterGame(1, { sessionId: a.sessionId, characterId: "42", dead: true, deferDeath: true });
+      assert.equal(kills(), 0, "the entry is still being presented");
+      assert.equal(f.core.api.Players.finishEntry(1, "999999"), false, "another session");
+      assert.equal(f.core.api.Players.finishEntry(9, a.sessionId), false);
+      assert.equal(f.core.api.Players.finishEntry(1, a.sessionId), true);
+      assert.equal(kills(), 1);
+      assert.equal(f.core.api.Players.finishEntry(1, a.sessionId), false, "nothing pending any more");
+      assert.equal(kills(), 1);
+    });
+    test("deferDeath: an entry that never finishes goes down on tick after deferredDeathMs; dead already = no second kill", async t => {
+      const { state, overrides } = mortal();
+      const f = await fixture(t, { ...overrides, kill(p) { f.health.push(["kill", p.id]); state.dead = true; } }, { config: { ...config, respawn: false, deferredDeathMs: 90000 } });
+      const a = await f.ready(1), kills = () => f.health.filter(c => c[0] === "kill").length;
+      await f.core.api.Players.enterGame(1, { sessionId: a.sessionId, characterId: "42", dead: true, deferDeath: true });
+      f.advance(89000); await f.core.tick(); assert.equal(kills(), 0);
+      f.advance(2000); await f.core.tick(); assert.equal(kills(), 1);
+      // Killed meanwhile (a fall, a spell): finishEntry ends the wait without killing again.
+      const b = await f.ready(2);
+      await f.core.api.Players.enterGame(2, { sessionId: b.sessionId, characterId: "43", dead: true, deferDeath: true });
+      state.dead = true;
+      assert.equal(f.core.api.Players.finishEntry(2, b.sessionId), true); assert.equal(kills(), 1);
+    });
+    test("deferDeath is ignored with respawn on and without dead", async t => {
+      const on = await fixture(t), a = await on.ready(1);
+      await on.core.api.Players.enterGame(1, { sessionId: a.sessionId, characterId: "42", dead: true, deferDeath: true });
+      assert.equal(on.core.api.Players.finishEntry(1, a.sessionId), false);
+      assert.equal(on.health.some(c => c[0] === "kill"), false);
+      const off = await fixture(t, {}, { config: { ...config, respawn: false } }), b = await off.ready(2);
+      await off.core.api.Players.enterGame(2, { sessionId: b.sessionId, characterId: "43", deferDeath: true });
+      assert.equal(off.core.api.Players.finishEntry(2, b.sessionId), false);
+      assert.equal(off.health.some(c => c[0] === "kill"), false);
+    });
     test("deaths and stand-ups of players in game become ms:playerDied / ms:playerRevived; others are ignored", async t => {
       const { state, overrides } = mortal(), f = await fixture(t, overrides), account = await f.ready(1);
       assert.equal(f.core.died(1), false, "not in game yet: the lobby keeps the player invulnerable");

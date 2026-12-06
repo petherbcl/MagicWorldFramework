@@ -4,7 +4,7 @@ const { createHud } = require("./hud");
 const { createGameAdapter } = require("./game");
 const { createBucket } = require("./bucket");
 const { Repository } = require("./database/repository");
-let hud, repository, tickTimer, ready = false, startToken = 0;
+let hud, repository, tickTimer, ready = false, startToken = 0, removeCommand = null;
 const STARTUP_DB_WAIT_MS = 10000;
 const TICK_MS = 250;
 const REQUEST_ID_MAX = 2147483647;
@@ -16,6 +16,7 @@ const ingress = new Map(); // playerId -> bucket
 function sqlApi() { try { return Exports.get("ms-sql", "Sql") || null; } catch { return null; } }
 function coreApi() { try { return Exports.get("ms-core", "Core") || null; } catch { return null; } }
 function charactersApi() { try { return Exports.get("ms-character", "Characters") || null; } catch { return null; } }
+function commandsApi() { try { return Exports.get("ms-core", "Commands") || null; } catch { return null; } }
 const Core = {
   Users: { get: id => coreApi()?.Users.get(id) ?? null, isReady: id => Boolean(coreApi()?.Users.isReady(id)) },
   Players: { get: id => coreApi()?.Players.get(id) ?? null },
@@ -77,15 +78,42 @@ Events.onClient("ms-hud:save", (player, input) => {
   safe("saving the layout", () => hud.save(player.id, { requestId, layout }));
 });
 
+// /hud (0.3.0, replaces the old F7 key): hides or shows the player's own HUD. Registered through ms-core's Commands export, which
+// already checks the rate limit and that the player has a character in game (access "inGame") and answers in pt-PT otherwise.
+// Without the export (an older ms-core) the HUD still works, it just cannot be hidden by the player.
+const HUD_COMMAND = "hud";
+const HUD_UNAVAILABLE = "O HUD não está disponível de momento.";
+function tellPlayer(playerId, text) {
+  try { const player = PlayerManager.getById(playerId); if (player) Chat.sendToPlayer(player, text); } catch { /* disconnected */ }
+}
+function unregisterCommand() {
+  const remove = removeCommand;
+  removeCommand = null;
+  if (remove) { try { remove(); } catch { /* ms-core already dropped it */ } }
+}
+function registerCommand() {
+  unregisterCommand();
+  const commands = commandsApi();
+  if (typeof commands?.add !== "function") { console.error("[ms-hud] the ms-core Commands export is unavailable: /hud is disabled"); return; }
+  try {
+    removeCommand = commands.add(HUD_COMMAND, { resource: "ms-hud", help: "Esconde ou mostra o HUD" }, playerId => {
+      if (!ready || !hud || !hud.toggle(playerId)) tellPlayer(playerId, HUD_UNAVAILABLE);
+    });
+  } catch (error) { console.error("[ms-hud] registering /hud failed: " + (error?.code || error?.name || "Error")); }
+}
+
 const unavailable = error => ["NOT_READY", "TIMEOUT", "CONNECTION"].includes(error?.kind);
 function stopAll() {
   ready = false; startToken++;
+  unregisterCommand();
   if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
   if (hud) hud.stop();
   hud = null; ingress.clear();
 }
 
 Events.on("resourceStart", async name => {
+  // A restarted ms-core starts with an empty Commands registry: /hud is registered again.
+  if (name === "ms-core") { if (ready) registerCommand(); return; }
   if (name !== "ms-hud") return;
   // Fail closed: an invalid configuration stops the resource (no export, no HUD).
   let config;
@@ -109,6 +137,7 @@ Events.on("resourceStart", async name => {
       logger: console, clock: Date.now, databaseReady });
     if (!Exports.register("Hud", hud.api)) throw new Error("EXPORT_REGISTRATION_FAILED");
     ready = true;
+    registerCommand();
     if (tickTimer) clearInterval(tickTimer);
     tickTimer = setInterval(() => safe("tick", () => hud.tick()), TICK_MS);
     if (typeof tickTimer?.unref === "function") tickTimer.unref();

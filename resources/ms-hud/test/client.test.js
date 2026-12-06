@@ -16,7 +16,7 @@ const GROUPS = ["ActionRing", "Autosave", "HintHud", "Minimap", "NotificationPan
 const LAYOUT = { version: 1, widgets: { identity: { anchor: "bl" } }, toastDuration: 1 };
 const OPEN = {
   v: 1, identity: { name: "Harry Potter", house: "Gryffindor", role: null }, clock: { h: 21, m: 45, s: 10, scale: 1 }, money: null,
-  hiddenWidgets: [], layout: LAYOUT, layoutSource: "default", keys: { edit: "f6", toggle: "f7" }, native: { hide: ["*"], keep: ["Minimap"] },
+  hiddenWidgets: [], layout: LAYOUT, layoutSource: "default", keys: { edit: "f6" }, native: { hide: ["*"], keep: ["Minimap"] },
 };
 
 function harness({ groups = GROUPS, hideGroup = () => true, showGroup = () => true, focusFalse = () => false, focusTrueRefused = false, createThrows = false, labels = {}, locked = false, openFails = false } = {}) {
@@ -71,6 +71,7 @@ function harness({ groups = GROUPS, hideGroup = () => true, showGroup = () => tr
     page: (name, payload, id = currentView()) => viewHandlers.get(id)[name](payload === undefined ? undefined : JSON.stringify(payload)),
     ready: () => h.page("ready"), shown: () => h.page("shown"),
     boot: (payload = OPEN) => { h.open(payload); h.ready(); h.shown(); },
+    toggle: () => h.emit("ms-hud:toggle", {}),   // the server's answer to /hud
     press: key => { const found = boundKeys.find(entry => entry.key === key); assert.ok(found, "key " + key + " is bound"); found.handler(); },
     names: name => calls.filter(call => call[0] === name).map(call => call[1]),
   };
@@ -82,12 +83,12 @@ const EXPECTED_HIDDEN = ["ActionRing", "Autosave", "HintHud", "NotificationPanel
 const editorOpen = h => h.toPage("editor").filter(e => e.open === true).length;
 
 // ---- (a) native groups only after "shown", never when the page fails ------------------------------------------------------------
-test("(a) the view is created unfocused at zIndex 10 and the handshake sends the open data with the key labels", () => {
+test("(a) the view is created unfocused at zIndex 10 and the handshake sends the open data with the edit key label", () => {
   const h = harness(); h.open();
   same(h.named("createView")[0].slice(1, 3), ["fw://resources/ms-hud/client/ui/index.html", { focus: false, zIndex: 10 }]);
   assert.equal(h.toPage("open").length, 0, "Web.emit before ready would be lost");
   h.ready();
-  same(h.toPage("open"), [{ identity: OPEN.identity, clock: OPEN.clock, money: null, hiddenWidgets: [], layout: LAYOUT, layoutSource: "default", labels: { edit: "F6", toggle: "F7" } }]);
+  same(h.toPage("open"), [{ identity: OPEN.identity, clock: OPEN.clock, money: null, hiddenWidgets: [], layout: LAYOUT, layoutSource: "default", labels: { edit: "F6" } }]);
   assert.equal(h.names("groups").length, 0);
 });
 test("(a) native groups are hidden only after shown (all but keep), then ms-hud:opened with an exact empty payload", () => {
@@ -289,9 +290,9 @@ test("(c) teardown with focusView(false) failing destroys the view at once", () 
   const h = harness({ focusFalse: () => true }); h.boot(); h.press("f6"); h.emit("ms-hud:close", { reason: "SESSION_ENDED" });
   assert.equal(h.view.alive.size, 0); assert.equal(h.view.focused, false);
 });
-test("(c) while the focus is being released F6 and F7 do nothing", () => {
+test("(c) while the focus is being released F6 and /hud do nothing", () => {
   const h = harness({ focusFalse: () => true }); h.boot(); h.press("f6"); h.page("editor:close"); h.clear();
-  h.boundKeys.find(k => k.key === "f6").handler(); h.boundKeys.find(k => k.key === "f7").handler();
+  h.boundKeys.find(k => k.key === "f6").handler(); h.toggle();
   assert.equal(h.calls.length, 0);
 });
 
@@ -309,23 +310,23 @@ test("(d) F6 does nothing before the page was shown", () => {
   assert.equal(h.boundKeys.length, 0); assert.equal(h.named("focusView").length, 0);
 });
 test("(d) with the HUD hidden F6 sends visibility {hidden:false} and then opens the editor; the HUD stays visible after editor:close", () => {
-  const h = harness(); h.boot(); h.press("f7"); h.clear();
+  const h = harness(); h.boot(); h.toggle(); h.clear();
   h.press("f6");
   const order = h.calls.filter(c => c[0] === "emit" && (c[1] === "visibility" || c[1] === "editor")).map(c => c[1] + JSON.stringify(c[2]));
   same(order, ['visibility{"hidden":false}', 'editor{"open":true}']);
   assert.ok(h.calls.findIndex(c => c[0] === "focusView") > h.calls.findIndex(c => c[0] === "emit" && c[1] === "visibility"));
   h.clear(); h.page("editor:close");
   assert.equal(h.toPage("visibility").length, 0, "nothing hides the HUD again");
-  h.press("f7"); assert.equal(h.toPage("visibility")[0].hidden, true, "the HUD was visible, so F7 hides it now");
+  h.toggle(); assert.equal(h.toPage("visibility")[0].hidden, true, "the HUD was visible, so /hud hides it now");
 });
 test("(d) with the HUD hidden and the editor refused the HUD is shown anyway", () => {
-  const h = harness({ locked: true }); h.boot(); h.press("f7"); h.clear(); h.press("f6");
+  const h = harness({ locked: true }); h.boot(); h.toggle(); h.clear(); h.press("f6");
   same(h.toPage("visibility"), [{ hidden: false }]); assert.equal(h.named("focusView").length, 0); assert.equal(h.toPage("editor").length, 0);
 });
 test("(d) focusView(true) returning false: no editor event, HUD still shown", () => {
-  const h = harness({ focusTrueRefused: true }); h.boot(); h.press("f7"); h.clear(); h.press("f6");
+  const h = harness({ focusTrueRefused: true }); h.boot(); h.toggle(); h.clear(); h.press("f6");
   same(h.toPage("visibility"), [{ hidden: false }]); assert.equal(h.toPage("editor").length, 0);
-  h.press("f7"); assert.equal(h.toPage("visibility").at(-1).hidden, true);
+  h.toggle(); assert.equal(h.toPage("visibility").at(-1).hidden, true);
 });
 
 // ---- (d2) menus and server suppression hide the whole HUD ---------------------------------------------------------------------------
@@ -345,69 +346,108 @@ test("(d2) the menu sampler is blind while the editor holds the focus, and F6 do
   h.state.locked = true; h.advance(300); h.clear(); h.press("f6");
   assert.equal(h.named("focusView").length, 0); assert.equal(h.toPage("editor").length, 0);
 });
-test("(d2) ms-hud:suppress hides and shows independently of the player's F7 and the menu", () => {
+test("(d2) ms-hud:suppress hides and shows independently of the player's /hud and the menu", () => {
   const h = harness(); h.boot(); h.clear();
   h.emit("ms-hud:suppress", { hidden: true }); same(h.toPage("visibility"), [{ hidden: true }]);
-  h.press("f7"); same(h.toPage("visibility"), [{ hidden: true }], "already hidden: the combined state did not change");
-  h.emit("ms-hud:suppress", { hidden: false }); same(h.toPage("visibility"), [{ hidden: true }], "F7 still hides it");
-  h.press("f7"); same(h.toPage("visibility").at(-1), { hidden: false });
+  h.toggle(); same(h.toPage("visibility"), [{ hidden: true }], "already hidden: the combined state did not change");
+  h.emit("ms-hud:suppress", { hidden: false }); same(h.toPage("visibility"), [{ hidden: true }], "/hud still hides it");
+  h.toggle(); same(h.toPage("visibility").at(-1), { hidden: false });
   h.emit("ms-hud:suppress", { hidden: "yes" }); h.emit("ms-hud:suppress", "garbage"); assert.equal(h.toPage("visibility").length, 2);
 });
 
-// ---- (e) F7 and the key label ---------------------------------------------------------------------------------------------------------
-const labelCase = (label, expected) => {
-  const h = harness({ labels: { f7: label } }); h.boot(); h.clear(); h.press("f7");
-  same(h.toPage("visibility"), [expected === null ? { hidden: true } : { hidden: true, keyLabel: expected }]);
-  assert.equal(h.named("focusView").length, 0);
-};
-test("(e) F7 sends keyLabel only when Key.getLabel returned a valid label", () => {
-  labelCase("F7", "F7"); labelCase("  Page Up  ", "Page Up"); labelCase("Numpad 0", "Numpad 0"); labelCase("Ñ", "Ñ");
-  labelCase(new Error("unknown key"), null);
-  labelCase("", null); labelCase("   ", null); labelCase("ABCDEFGHIJKLMNOPQ", null); labelCase("ABCDEFGHIJKLMNOP", "ABCDEFGHIJKLMNOP");
-  labelCase("F\n7", null); labelCase("F\u00007", null); labelCase("F‮7", null); labelCase("F​7", null); labelCase("F⁦7", null); labelCase("F﻿7", null);
-  labelCase("\uD800F7", null); labelCase("-- ", null); labelCase(7, null); labelCase(null, null);
-});
-test("(e) F7 toggles: hide with a label, show without one, and shows the same state again on a recreated page", () => {
+// ---- (e) /hud (ms-hud:toggle) and the hint -------------------------------------------------------------------------------------------
+test("(e) ms-hud:toggle toggles: hide with the hint, show without one", () => {
   const h = harness(); h.boot(); h.clear();
-  h.press("f7"); h.press("f7");
-  same(h.toPage("visibility"), [{ hidden: true, keyLabel: "F7" }, { hidden: false }]);
+  h.toggle(); h.toggle();
+  same(h.toPage("visibility"), [{ hidden: true, hint: true }, { hidden: false }]);
+  assert.equal(h.named("focusView").length, 0);
 });
-test("(e) F7 is inert with the editor open and never touches the editor", () => {
+test("(e) ms-hud:toggle is ignored before the page was shown and without a session", () => {
+  let h = harness(); h.toggle(); assert.equal(h.calls.length, 0);
+  h = harness(); h.open(); h.ready(); h.clear(); h.toggle(); h.shown();
+  assert.equal(h.toPage("visibility").length, 0, "the toggle before shown did not hide the HUD");
+});
+test("(e) ms-hud:toggle is inert with the editor open and never touches the editor", () => {
   const h = harness(); h.boot(); h.press("f6"); h.clear();
-  h.boundKeys.find(k => k.key === "f7").handler();
+  h.toggle();
   assert.equal(h.calls.length, 0);
-  h.page("editor:close"); h.clear(); h.press("f7");
+  h.page("editor:close"); h.clear(); h.toggle();
   assert.equal(h.named("focusView").length, 0); assert.equal(h.toPage("editor").length, 0);
 });
-test("(e) the open labels are validated too (an invalid label is null)", () => {
-  const h = harness({ labels: { f6: "F6", f7: "​" } }); h.open(); h.ready();
-  same(h.toPage("open")[0].labels, { edit: "F6", toggle: null });
+test("(e) the open labels are validated too (an invalid label is null) and there is no toggle label", () => {
+  const h = harness({ labels: { f6: "​" } }); h.open(); h.ready();
+  same(h.toPage("open")[0].labels, { edit: null });
+});
+
+// ---- (e2) /hud also hides the native groups of MS_HUD_NATIVE_KEEP ------------------------------------------------------------------
+test("(e2) /hud hides the kept native groups with the HUD and shows exactly those again", () => {
+  const h = harness(); h.boot({ ...OPEN, native: { hide: ["*"], keep: ["Minimap", "XpMeter"] } }); h.clear();
+  h.toggle();
+  same(hidden(h), ["Minimap", "XpMeter"]); assert.equal(shownBack(h).length, 0);
+  h.clear(); h.toggle();
+  same(shownBack(h), ["Minimap", "XpMeter"]); assert.equal(hidden(h).length, 0);
+  same(h.toPage("visibility"), [{ hidden: false }]);
+});
+test("(e2) a kept group the game refused to hide, or does not know, is never shown back", () => {
+  const h = harness({ hideGroup: name => name !== "Minimap" });
+  h.boot({ ...OPEN, native: { hide: ["*"], keep: ["Minimap", "Autosave", "Nope"] } }); h.clear();
+  h.toggle(); same(hidden(h), ["Minimap", "Autosave"]);
+  h.clear(); h.toggle(); same(shownBack(h), ["Autosave"]);
+});
+test("(e2) with a list of names to hide (no keep) /hud touches no native group", () => {
+  const h = harness(); h.boot({ ...OPEN, native: { hide: ["XpMeter"], keep: [] } }); h.clear();
+  h.toggle(); h.toggle();
+  assert.equal(hidden(h).length + shownBack(h).length, 0);
+});
+test("(e2) F6 with the HUD hidden shows the kept groups again", () => {
+  const h = harness(); h.boot(); h.toggle(); h.clear();
+  h.press("f6");
+  same(shownBack(h), ["Minimap"]);
+});
+test("(e2) menus and ms-hud:suppress never touch the kept groups", () => {
+  const h = harness(); h.boot(); h.clear();
+  h.emit("ms-hud:suppress", { hidden: true }); h.state.locked = true; h.advance(300);
+  h.emit("ms-hud:suppress", { hidden: false }); h.state.locked = false; h.advance(300);
+  assert.equal(hidden(h).length + shownBack(h).length, 0);
+});
+test("(e2) a teardown while hidden gives every group back exactly once, kept ones included", () => {
+  for (const close of [h => h.emit("resourceStop", "ms-hud"), h => { h.emit("ms-hud:close", { reason: "SESSION_ENDED" }); h.advance(200); }, h => h.page("failed", { code: "x" })]) {
+    const h = harness(); h.boot(); h.toggle(); h.clear();
+    close(h); h.advance(1000);
+    same([...shownBack(h)].sort(), [...EXPECTED_HIDDEN, "Minimap"].sort());
+  }
+});
+test("(e2) a reopen while hidden gives the kept groups back and the new session starts visible", () => {
+  const h = harness(); h.boot(); h.toggle(); h.clear();
+  h.boot();
+  assert.equal(shownBack(h).filter(name => name === "Minimap").length, 1);
+  assert.equal(hidden(h).includes("Minimap"), false, "the new session does not hide the kept group by itself");
 });
 
 // ---- (f) keys from the server --------------------------------------------------------------------------------------------------------
 test("(f) key bindings: lower-cased, Key.unbind first, only on shown, 'down' state", () => {
-  const h = harness(); h.open({ ...OPEN, keys: { edit: " F5 ", toggle: "PageUp" } }); h.ready();
+  const h = harness(); h.open({ ...OPEN, keys: { edit: " F5 " } }); h.ready();
   assert.equal(h.boundKeys.length, 0); h.shown();
-  same(h.named("unbind", "bind").map(c => c.slice(0, 3)), [["unbind", "f5", undefined], ["bind", "f5", "down"], ["unbind", "pageup", undefined], ["bind", "pageup", "down"]]);
-  same(h.boundKeys.map(k => k.key), ["f5", "pageup"]);
+  same(h.named("unbind", "bind").map(c => c.slice(0, 3)), [["unbind", "f5", undefined], ["bind", "f5", "down"]]);
+  same(h.boundKeys.map(k => k.key), ["f5"]);
 });
 test("(f) invalid key names from the server are ignored without throwing", () => {
-  for (const keys of [{ edit: "f1", toggle: "f12" }, { edit: "escape", toggle: "w" }, { edit: 5, toggle: null }, { edit: {}, toggle: [] }, {}, null, "x", { edit: "f6", toggle: "f6" }, { edit: "", toggle: " " }]) {
+  for (const keys of [{ edit: "f1" }, { edit: "escape" }, { edit: 5 }, { edit: {} }, {}, null, "x", { edit: "" }, { edit: " " }]) {
     const h = harness(); h.boot({ ...OPEN, keys });
     assert.equal(h.boundKeys.length, 0, JSON.stringify(keys));
     same(h.server("ms-hud:opened"), [{}]);
   }
-  const h = harness(); h.boot({ ...OPEN, keys: { edit: "f9", toggle: "f7" } });
-  same(h.boundKeys.map(k => k.key), ["f7"]);
+  const h = harness(); h.boot({ ...OPEN, keys: { edit: "f6", toggle: "f7" } });
+  same(h.boundKeys.map(k => k.key), ["f6"], "a stale toggle key from an older server is never bound");
 });
 test("(f) numpad, insert and friends are accepted", () => {
   for (const key of ["numpad0", "num9", "insert", "delete", "home", "end", "pageup", "pagedown", "f5", "f8"]) {
-    const h = harness(); h.boot({ ...OPEN, keys: { edit: key, toggle: "f7" } }); assert.equal(h.boundKeys[0].key, key);
+    const h = harness(); h.boot({ ...OPEN, keys: { edit: key } }); assert.equal(h.boundKeys[0].key, key);
   }
 });
 test("(f) unbinding on teardown uses the exact handlers", () => {
   const h = harness(); h.boot(); h.clear(); h.emit("resourceStop", "ms-hud");
-  same(h.named("unbind").map(c => [c[1], c[2]]), [["f6", "down"], ["f7", "down"]]); assert.equal(h.boundKeys.length, 0);
+  same(h.named("unbind").map(c => [c[1], c[2]]), [["f6", "down"]]); assert.equal(h.boundKeys.length, 0);
 });
 test("(f) a throwing bind or getLabel never throws out of the script", () => {
   const h = harness({ labels: () => new Error("x") }); h.boot(); assert.equal(h.server("ms-hud:failed").length, 0);
@@ -542,11 +582,11 @@ test("a recreated page gets the clock advanced by the elapsed real time", () => 
   const clock = h.toPage("open")[0].clock;
   assert.equal(clock.h, 0); assert.ok(clock.m === 2 || clock.m === 1);
 });
-test("a recreated page receives the hidden state without a key label (no hint)", () => {
-  const h = harness({ focusFalse: () => true }); h.boot(); h.press("f7"); h.press("f7"); h.press("f7");
+test("a recreated page receives the hidden state without the hint", () => {
+  const h = harness({ focusFalse: () => true }); h.boot(); h.toggle(); h.toggle(); h.toggle();
   h.page("editor:close"); h.press("f6");
   h.clear(); h.page("editor:close"); h.advance(250); h.ready();
-  assert.ok(h.toPage("visibility").every(v => v.keyLabel === undefined));
+  assert.ok(h.toPage("visibility").every(v => v.hint === undefined));
 });
 
 // ---- (j) idempotent teardown -----------------------------------------------------------------------------------------------------------
@@ -572,10 +612,10 @@ test("(j) after teardown the page events of the dead view are ignored", () => {
   assert.equal(h.calls.length, 0);
 });
 test("a new session after a teardown starts clean (hidden state, keys, groups)", () => {
-  const h = harness(); h.boot(); h.press("f7"); h.emit("resourceStop", "ms-hud"); h.clear();
-  h.boot(); h.clear(); h.press("f7");
-  same(h.toPage("visibility"), [{ hidden: true, keyLabel: "F7" }]);
-  assert.equal(h.boundKeys.length, 2);
+  const h = harness(); h.boot(); h.toggle(); h.emit("resourceStop", "ms-hud"); h.clear();
+  h.boot(); h.clear(); h.toggle();
+  same(h.toPage("visibility"), [{ hidden: true, hint: true }]);
+  assert.equal(h.boundKeys.length, 1);
 });
 
 // ---- hygiene ----------------------------------------------------------------------------------------------------------------------------

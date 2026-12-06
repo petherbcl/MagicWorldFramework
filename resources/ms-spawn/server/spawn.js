@@ -3,7 +3,7 @@
 const { SpawnError, check, clone, locationId, position, roles: rolesOf } = require("./validation");
 const { RESERVED_ID } = require("./config");
 
-const VERSION = "0.5.2";
+const VERSION = "0.5.3";
 const CANCEL_REASONS = Object.freeze(["NOT_READY", "NO_OPTIONS", "INTERNAL_ERROR", "STOPPED", "CLIENT_TIMEOUT", "CLIENT_ABORTED"]);
 // Per-player ingress token bucket shared by every client event (SEC-01): a burst of 10, refilled at 10 per second.
 const BUCKET_SIZE = 10, BUCKET_REFILL_PER_MS = 10 / 1000;
@@ -13,6 +13,9 @@ const NOTICE_GAP_MS = 2000;
 const FLIGHT_TOLERANCE_MS = 250;
 // Hold renewal (SEC-08): the native hold carries a 30 min crash-safety TTL; a live selection renews it this often.
 const HOLD_RENEW_MS = 10 * 60 * 1000;
+// 0.5.3: after a confirmed selection ms-spawn waits this long for its client to report that the body is back (ms-spawn:finished).
+// Above the client's longest finish (area timeout up to 60 s plus the fade); a late or missing report is simply dropped.
+const FINISH_WAIT_MS = 120000;
 const round = value => Math.round(value * 100) / 100;
 
 // The one pitch/yaw rule: rotation (CameraView shape) of a camera at `from` looking at `to`. Unreal axes: yaw 0 faces +X,
@@ -64,6 +67,9 @@ function locationDeparture(location, camera) {
 // notices: player-facing text per code (pt-PT, owned by main.js); a missing text means that code is silent.
 function createSpawn({ config, game, core, emit = () => {}, logger = console, clock = Date.now, notices = {}, timers = { setTimeout, clearTimeout } }) {
   const selections = new Map();
+  // 0.5.3: players whose confirmed selection closed (ms:characterReady) and whose client has not reported the end of the
+  // presentation yet: playerId -> { sessionId, at }. One report each; ms:spawnFinished goes out at most once per entry.
+  const finishing = new Map();
   let ready = false, closing = false;
   // Native playerIds are reused and ms-core sessions can end mid-operation: re-check on every entry point.
   const valid = s => !closing && selections.get(s.playerId) === s &&
@@ -139,6 +145,7 @@ function createSpawn({ config, game, core, emit = () => {}, logger = console, cl
       // A request for a session that is not the live one is stale: nobody is waiting for an answer.
       if (core.Users.get(playerId)?.sessionId !== sessionId || !core.Users.isReady(playerId)) return false;
       const previous = selections.get(playerId);
+      finishing.delete(playerId); // a new selection replaces whatever the previous entry still waited for
       const roles = rolesOf(payload.roles); // CHG-04: snapshot for this selection; a replaced request carries its own
       const offered = offer(position(payload.last), roles);
       if (offered.length === 0) { if (previous) close(previous); cancel(playerId, sessionId, "NO_OPTIONS"); return false; }
@@ -325,16 +332,32 @@ function createSpawn({ config, game, core, emit = () => {}, logger = console, cl
   // The character is in the world (or the session is gone): nothing left to choose. Session end/disconnect emit nothing.
   function characterReady(payload) {
     const s = payload && selections.get(payload.playerId);
-    if (s && s.sessionId === payload.sessionId) close(s);
+    if (!s || s.sessionId !== payload.sessionId) return;
+    if (s.status === "applying") finishing.set(s.playerId, { sessionId: s.sessionId, at: clock() });
+    close(s);
+  }
+  // 0.5.3: the client of a confirmed selection gave the camera and the body back (collision and gravity included) and
+  // lifted the cover. Reads no payload; only the first report of a waiting entry of the live session counts, so a client
+  // can neither repeat it nor send it for a selection that was never confirmed. ms-character forwards it to ms-core,
+  // which applies a death it deferred for this entry (a character saved dead dying under the cover stayed invisible).
+  function finished(playerId) {
+    const entry = finishing.get(playerId);
+    if (!entry) return false;
+    finishing.delete(playerId);
+    if (core.Users.get(playerId)?.sessionId !== entry.sessionId || !core.Users.isReady(playerId)) return false;
+    event("ms:spawnFinished", { playerId, sessionId: entry.sessionId });
+    return true;
   }
   function sessionEnded(sessionId) {
     for (const s of [...selections.values()]) if (s.sessionId === sessionId) close(s, { tell: false });
+    for (const [playerId, entry] of [...finishing]) if (entry.sessionId === sessionId) finishing.delete(playerId);
   }
-  function disconnect(playerId) { const s = selections.get(playerId); if (s) close(s, { tell: false }); }
+  function disconnect(playerId) { finishing.delete(playerId); const s = selections.get(playerId); if (s) close(s, { tell: false }); }
   // Watchdog (SEC-03), polled by main.js: a selection whose client never confirmed the page opened is cancelled.
   // Idle players are not affected: the clock stops at the first acknowledgement.
   function tick() {
     const now = clock();
+    for (const [playerId, entry] of [...finishing]) if (now - entry.at >= FINISH_WAIT_MS) finishing.delete(playerId);
     for (const s of [...selections.values()]) {
       if (!s.opened && (s.status === "opening" || s.status === "choosing") && now - s.requestedAt >= config.openAckTimeoutMs) {
         logger.error("[ms-spawn] the client page never opened, falling back to the default spawn");
@@ -363,6 +386,7 @@ function createSpawn({ config, game, core, emit = () => {}, logger = console, cl
   // Resource stop/reload: whoever ms-character still waits for falls back to the default destination.
   function stop() {
     ready = false; closing = true;
+    finishing.clear();
     for (const s of [...selections.values()]) abort(s.playerId, "STOPPED");
   }
 
@@ -385,7 +409,7 @@ function createSpawn({ config, game, core, emit = () => {}, logger = console, cl
     s.noticeAt.set(code, now); send(s, text, held === "done" || held === "failed" ? held : undefined);
     return true;
   }
-  return { api, start, stop, tick, notify, request, select, arrived, opened, abandon, confirm, abort, characterReady, sessionEnded, disconnect,
+  return { api, start, stop, tick, notify, request, select, arrived, opened, abandon, confirm, abort, characterReady, finished, sessionEnded, disconnect,
     guard(id) { const s = selections.get(id); return () => Boolean(s && selections.get(id) === s); } };
 }
 

@@ -530,12 +530,12 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
     broken = true;
     await assert.rejects(f.lobby.api.saveOnLeave({ playerId: 1, sessionId: "s1" }), { code: "DB_DOWN" });
   });
-  test("version 0.9.0 matches package.json, api.version, the README and the types", async t => {
+  test("version 0.9.1 matches package.json, api.version, the README and the types", async t => {
     const f = await fixture(t);
     const fs = require("node:fs"), path = require("node:path");
     const pkg = require("../package.json"), readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8");
     const types = fs.readFileSync(path.join(__dirname, "..", "types", "characters.d.ts"), "utf8");
-    assert.equal(f.lobby.api.version, "0.9.0"); assert.equal(pkg.version, "0.9.0"); assert.match(readme, /versão 0.9.0/); assert.match(types, /ms-character 0.9.0/);
+    assert.equal(f.lobby.api.version, "0.9.1"); assert.equal(pkg.version, "0.9.1"); assert.match(readme, /versão 0.9.1/); assert.match(types, /ms-character 0.9.1/);
   });
 
   // Play time (STORY-03.02): real repository, fake clock.

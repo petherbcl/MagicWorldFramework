@@ -1,4 +1,4 @@
-/** ms-core 0.10.0 server-only API. BIGINT public IDs use decimal strings for precision. */
+/** ms-core 0.11.0 server-only API (the shared `Utils` export is typed in utils.d.ts). BIGINT public IDs use decimal strings for precision. */
 export type PublicId = string;
 export type SessionStatus = "connecting" | "identifying" | "registering" | "awaitingCredentialStorage" |
   "checkingAccess" | "awaitingApproval" | "waitingForWorld" | "ready" | "closed";
@@ -57,8 +57,10 @@ export interface Core {
     /**
      * The ready session `sessionId` enters the game with `characterId`: re-checks the account and keeps the player in memory. Idempotent for the same character.
      * From here ms-core owns death and respawn. `dead` (0.10.0): the character was saved dead; without respawn the player goes back down.
+     * `deferDeath` (0.11.0): the caller is still presenting the entry (hidden body, no collision, e.g. ms-spawn's cover); that death
+     * waits for `finishEntry`, or for `deferredDeathMs` (90 s) at the latest.
      */
-    enterGame(playerId: number, input: { sessionId: PublicId; characterId: PublicId; dead?: boolean }): Promise<GamePlayer>;
+    enterGame(playerId: number, input: { sessionId: PublicId; characterId: PublicId; dead?: boolean; deferDeath?: boolean }): Promise<GamePlayer>;
     get(playerId: number): GamePlayer | null;
     getByUserId(userId: PublicId): GamePlayer | null;
     isInGame(playerId: number): boolean;
@@ -85,6 +87,11 @@ export interface Core {
      * False when they are not dead. Throws `NOT_IN_GAME`, `INVALID_HEALTH` or `SESSION_EXPIRED`.
      */
     revive(playerId: number, health: number | "max"): boolean;
+    /**
+     * (0.11.0) The entry presentation of this session is over: a death deferred by `enterGame({ dead: true, deferDeath: true })`
+     * happens now (unless the player is already dead). True when one was pending. Never throws.
+     */
+    finishEntry(playerId: number, sessionId: PublicId): boolean;
   };
   readonly Allowlist: {
     approve(userId: PublicId, actorPlayerId: number): Promise<User>;

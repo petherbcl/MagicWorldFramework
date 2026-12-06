@@ -45,8 +45,8 @@ const INITIAL = Object.freeze({
   hiddenWidgets: [],
   layout: defaults(), // saved layout (server or default)
   draftLayout: null, // editor draft (EditLayer); widgets read draftLayout ?? layout
-  labels: { edit: null, toggle: null },
-  hidden: false, // HUD hidden by the toggle key (owned by the client script)
+  labels: { edit: null },
+  hidden: false, // HUD hidden (by /hud, a server suppression or a game menu; owned by the client script)
   hint: { text: null, on: false },
   toggleText: "",
   editorOpen: false,
@@ -87,7 +87,7 @@ export function useHudState() {
         hiddenWidgets: readHidden({ hidden: payload.hiddenWidgets }),
         layout: normalize(payload.layout),
         draftLayout: null,
-        labels: { edit: clean(labels.edit, 16), toggle: clean(labels.toggle, 16) },
+        labels: { edit: clean(labels.edit, 16) },
       }));
     });
 
