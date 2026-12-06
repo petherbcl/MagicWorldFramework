@@ -608,7 +608,7 @@ test("a throwing Game.setPauseMenuEnabled fails the hand-off and never escapes",
   assert.doesNotThrow(() => h.page("ms-menu:action", { id: "map" }));
 });
 
-// ---- Native map icons (MS_HIDE_NATIVE_MAP_ICONS, ms-core 0.10.0) ----------------------------------------------------------------
+// ---- Native map icons (MS_HIDE_NATIVE_MAP_ICONS, ms-core 0.11.0) ----------------------------------------------------------------
 test("map icons: flag off (or missing) never touches MapIcons", () => {
   const h = harness();
   h.session({ ...SESSION, hideNativeMapIcons: false });

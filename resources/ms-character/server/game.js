@@ -15,6 +15,7 @@ const releaseHolds = player => { player.release(HOLD); player.release(SPAWN_PREV
 // playerMapTravelComplete) or callbacks, always with a timeout.
 // A restored or revived health is reported back by the client a moment later: until the vitals show it (or this long
 // has passed) capture keeps the stored value, so a stale report can never overwrite it.
+// Death and respawn belong to ms-core (0.10.0): this adapter only restores the stored health and saves the real one.
 const HEALTH_SETTLE_MS = 10000;
 const HEALTH_MAX = 1e6;
 function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout, vitals = id => Pvp.getVitals(id), now = Date.now } = {}) {
@@ -28,10 +29,11 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
       return undefined;
     }
   }
-  // Current health for the state snapshot: null means "unknown or full on the next login".
+  // Current health for the state snapshot: 0 means dead (ms-core decides what that means on the next login), null
+  // "unknown or full on the next login".
   function healthOf(player, previous) {
     const kept = Number.isFinite(previous.health) ? previous.health : null;
-    if (attempt("isDead", () => player.isDead()) === true) return config.respawn ? null : 0;
+    if (attempt("isDead", () => player.isDead()) === true) return 0;
     const report = attempt("Pvp.getVitals", () => vitals(player.id));
     const hp = report && Number.isFinite(report.hp) && report.hp >= 0 && report.hp <= HEALTH_MAX ? Math.round(report.hp * 100) / 100 : null;
     const hold = settling.get(player.id);
@@ -100,6 +102,7 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
     send(player, eventName, payload) { player.emit(eventName, JSON.stringify(payload)); },
     kick(player, reason) { player.kick(reason); },
     // `chosen` is the destination ms-spawn confirmed; without it the character's last Overland position (or the default spawn) is used.
+    // Resolves { dead }: true when the character was saved dead, for ms-core (Core.Players.enterGame) to decide.
     async apply(player, character, isCurrent, token, chosen) {
       const ensure = () => check(isCurrent() && player.connected, "SESSION_EXPIRED");
       ensure();
@@ -107,10 +110,6 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
       const destination = chosen || position || { ...config.spawn.position, yaw: config.spawn.yaw };
       // Stay in the private world and invisible while loading, but allow the native travel.
       releaseHolds(player);
-      // Before the map travel: the health must survive the load, and nothing may heal or respawn this player on its own.
-      attempt("setKeepHealthOnTravel", () => player.setKeepHealthOnTravel(true));
-      attempt("setHealthRecovery", () => player.setHealthRecovery(false));
-      attempt("setAutoRespawn", () => player.setAutoRespawn(config.respawn ? null : false));
       if (player.location()?.areaId !== "Overland") {
         await travel(player, token, "map", () => player.travelToMap("/Game/Levels/Overland/Overland", {
           position: { x: destination.x, y: destination.y, z: destination.z }, yaw: destination.yaw || 0,
@@ -138,21 +137,20 @@ function createGameAdapter(config, { setTimeout: later = setTimeout, clearTimeou
       await travel(player, token, "teleport", () => player.teleport(destination.x, destination.y, destination.z, { yaw: destination.yaw || 0 }));
       ensure();
       player.setSpawn({ position: { x: destination.x, y: destination.y, z: destination.z }, yaw: destination.yaw || 0 });
-      // A new character (no stored health) keeps the full health of a fresh body. A stored 0 only means "dead" without respawn.
+      // A new character (no stored health) keeps the full health of a fresh body. A stored 0 is a death: the fresh body
+      // stays alive here and ms-core (health rules, respawn) decides once the player enters the game.
       const health = character.state.health;
-      if (Number.isFinite(health) && health >= 0 && health <= HEALTH_MAX && (health > 0 || !config.respawn)) {
+      if (Number.isFinite(health) && health > 0 && health <= HEALTH_MAX) {
         attempt("setHealth", () => player.setHealth(health));
         settling.set(player.id, { expected: health, until: now() + HEALTH_SETTLE_MS });
       }
+      return { dead: health === 0 };
     },
-    // Revive a dead player with an explicit health ("max" or a number). Returns what the native call returned.
-    revive(player, health) {
-      const done = player.revive({ health }) === true;
-      if (done) settling.set(player.id, { expected: health === "max" ? null : health, until: now() + HEALTH_SETTLE_MS });
-      return done;
+    // ms-core stood the player up (ms:playerRevived): ignore stale vitals until the new health is reported.
+    // `health` is the number ms-core revived with; "max" or null (the game's own respawn) only wait for a live report.
+    revived(player, health) {
+      settling.set(player.id, { expected: Number.isFinite(health) ? health : null, until: now() + HEALTH_SETTLE_MS });
     },
-    // The player got up by the game's own rules (respawn): ignore stale vitals until the new health is reported.
-    gotUp(player) { settling.set(player.id, { expected: null, until: now() + HEALTH_SETTLE_MS }); },
     release(player, lobby) {
       releaseHolds(player);
       player.setVirtualWorld(0);

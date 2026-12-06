@@ -50,12 +50,13 @@ function createGameAdapter(config = {}, { fxApi = () => globalThis.Fx, log = con
       return catalog().filter(entry => !needle || (entry.name + " " + entry.path).toLowerCase().includes(needle));
     },
     find(id) { try { return globalThis.PlayerManager.getById(id) || null; } catch { return null; } },
-    // A dead target is stood up with that health through ms-character (resolved lazily, optional); otherwise setHealth.
+    // A dead target is stood up with that health through ms-core, which owns death and respawn (Core.Players.revive,
+    // ms-core 0.10.0; resolved lazily); otherwise setHealth.
     setHealth(target, value) {
       try {
         if (target.isDead() === true) {
-          const characters = globalThis.Exports?.get("ms-character", "Characters");
-          return value !== 0 && typeof characters?.revive === "function" && characters.revive(target.id, value) === true;
+          const players = globalThis.Exports?.get("ms-core", "Core")?.Players;
+          return value !== 0 && typeof players?.revive === "function" && players.revive(target.id, value) === true;
         }
         target.setHealth(value);
         return true;

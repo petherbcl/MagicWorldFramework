@@ -28,6 +28,7 @@ Copiar [.env.example](.env.example) para `.env`. As variáveis definidas no ambi
 | `MS_REQUIRED_IDENTIFIERS` | vazio | Identificadores obrigatórios; `,` = E, `\|` = OU |
 | `MS_APPROVAL_TIMEOUT_SECONDS` | 1800 | Prazo das fases pendentes, 60–86400 |
 | `MS_ACCESS_POLL_SECONDS` | 5 | Intervalo de revisão de acesso, 1–60 |
+| `MS_RESPAWN_ENABLED` | true | (0.10.0, antes no ms-character) `true`: respawn nativo. `false`: ninguém renasce sozinho e `Core.Players.revive` levanta o jogador. Outro valor impede o arranque |
 
 Exemplo: exigir Discord e Steam ou Epic.
 
@@ -180,7 +181,7 @@ Jogadores que já escolheram uma personagem e estão em jogo. Quem chama `enterG
 
 | Função | Descrição |
 | --- | --- |
-| `enterGame(playerId, { sessionId, characterId })` | Regista que o jogador entra em jogo com a personagem. Exige sessão `ready` e o `sessionId` certo, volta a validar a conta na BD (chave, allowlist, ban) e guarda o registo em memória. Emite `ms:playerEnteredGame`. Repetir com a mesma personagem devolve o mesmo registo; outra personagem na mesma sessão falha com `ALREADY_IN_GAME`. |
+| `enterGame(playerId, { sessionId, characterId, dead? })` | Regista que o jogador entra em jogo com a personagem. Exige sessão `ready` e o `sessionId` certo, volta a validar a conta na BD (chave, allowlist, ban) e guarda o registo em memória. Emite `ms:playerEnteredGame`. Repetir com a mesma personagem devolve o mesmo registo; outra personagem na mesma sessão falha com `ALREADY_IN_GAME`. A partir daqui a morte e o respawn são do ms-core (ver abaixo). `dead` (0.10.0, booleano opcional): a personagem foi guardada morta. |
 | `get(playerId)` | Registo em memória ou `null`. |
 | `getByUserId(userId)` | Igual, pelo ID da conta. |
 | `isInGame(playerId)` | `true` se o jogador está em jogo. |
@@ -188,6 +189,23 @@ Jogadores que já escolheram uma personagem e estão em jogo. Quem chama `enterG
 | `setInvisible(playerId, owner, enabled)` | (0.8.0) Torna o jogador invisível ou visível. Devolve se o efeito ficou ativo. |
 | `setNoCollision(playerId, owner, enabled)` | (0.8.0) `true` tira a colisão ao jogador, `false` devolve-a. O cliente suspende também a gravidade, para o jogador não cair do mundo. |
 | `isInvisible(playerId)` / `hasNoCollision(playerId)` | (0.8.0) Estado atual. |
+| `respawn` | (0.10.0) O valor validado de `MS_RESPAWN_ENABLED`. |
+| `isDead(playerId)` | (0.10.0) `true` se o jogador está em jogo e morto. Nunca lança. |
+| `revive(playerId, health)` | (0.10.0) Levanta um jogador morto em jogo com essa vida (`"max"` ou 1 a 1 000 000) e emite `ms:playerRevived`. Devolve `false` se não estiver morto. Lança `NOT_IN_GAME`, `INVALID_HEALTH` ou `SESSION_EXPIRED`. |
+
+**Morte e respawn (0.10.0):** o recurso de personagens (ms-character) só trata do spawn: restaura a vida guardada e chama `enterGame`. A partir daí o ms-core é o dono da morte e do respawn:
+
+- **Regras de vida:** ao libertar a quarentena (antes de `ms:playerReady`) e outra vez no `enterGame`, liga `setKeepHealthOnTravel(true)` (a vida sobrevive a mapas e dungeons), `setHealthRecovery(false)` (**a vida não sobe sozinha**; só por `setHealth` ou `revive`) e `setAutoRespawn` (regra do jogo com `MS_RESPAWN_ENABLED=true`, desligado com `false`).
+- **Morte:** o evento nativo `playerDied` de um jogador em jogo passa a `ms:playerDied`. No lobby e na quarentena o jogador está invulnerável, por isso não conta.
+- **Levantar:** `Players.revive(playerId, health)` ou o respawn do jogo (`playerDownedEnded`, ignorado enquanto o jogador ainda estiver morto). Os dois emitem `ms:playerRevived`.
+- **Personagem guardada morta:** com `enterGame(..., { dead: true })` e sem respawn, o ms-core deita-a outra vez (`setHealth(0)`). Com respawn, o corpo novo já conta como respawn.
+- Quem guarda a vida (ms-character) escuta `ms:playerDied` e `ms:playerRevived`.
+
+**Estado gravado ao sair (0.10.0):** quando um jogador em jogo sai, por qualquer motivo (desligar, kick, ban, allowlist revogada, sessão substituída ou paragem do ms-core), o ms-core garante que o estado atual da personagem é gravado na BD antes de fechar a sessão:
+
+- Chama `Characters.saveOnLeave` do ms-character de forma síncrona, ainda com o jogador nativo válido e antes de qualquer limpeza ou kick. O snapshot é tirado nesse momento.
+- Espera que a gravação termine, no máximo 15 s (`leaveSaveTimeoutMs` em [server/config.js](server/config.js)), e só depois fecha a sessão em `ms_sessions` e emite `ms:sessionEnded`. Ao parar o recurso, o `stop()` espera por estas gravações.
+- Uma gravação falhada, lenta ou um ms-character indisponível ficam no log (`[ms-core] state not saved on leave: ...` com `SAVE_TIMEOUT`, `PERSISTENCE_UNAVAILABLE` ou o código do erro). A sessão é fechada na mesma; a gravação lenta continua em curso.
 
 **Efeitos partilhados (0.8.0):** cada recurso passa o seu `owner` (por exemplo `"ms-spawn:preview"`). O efeito está ativo enquanto houver pelo menos um owner, por isso dois recursos não se anulam. Exigem sessão `ready` (`INVALID_EFFECT` caso contrário) e são repostos quando a sessão termina. Quem pede tem de os desligar com o mesmo `owner`.
 
@@ -241,7 +259,7 @@ await Core.Bans.revoke("15", 3);                                                
 
 ### Erros
 
-As funções rejeitam com um erro que tem `code`. Os mais comuns: `SESSION_EXPIRED` (a sessão já não existe), `FORBIDDEN` (falta a permissão), `INVALID_SESSION_STATE` (a sessão não está `ready`), `USER_NOT_FOUND`, `INVALID_ROLE`, `INVALID_GAME_ENTRY`, `ALREADY_IN_GAME`, `ACCOUNT_BANNED` e `ALLOWLIST_REQUIRED`.
+As funções rejeitam com um erro que tem `code`. Os mais comuns: `SESSION_EXPIRED` (a sessão já não existe), `FORBIDDEN` (falta a permissão), `INVALID_SESSION_STATE` (a sessão não está `ready`), `USER_NOT_FOUND`, `INVALID_ROLE`, `INVALID_GAME_ENTRY`, `ALREADY_IN_GAME`, `ACCOUNT_BANNED`, `ALLOWLIST_REQUIRED`, `NOT_IN_GAME` e `INVALID_HEALTH` (estes dois de `Players.revive`).
 
 ```javascript
 try { await Core.Bans.add("15", "x", null, 99); }
@@ -259,6 +277,8 @@ Os payloads são cópias. Confirma sempre a sessão (`Core.Users.get(playerId)?.
 | `ms:playerReady` | Conta aprovada, chave verificada, mundo carregado, quarentena libertada. | `{ playerId: 3, sessionId: "57", userId: "12" }` |
 | `ms:playerEnteredGame` | `Players.enterGame` concluído (personagem escolhida). | `{ playerId: 3, userId: "12", sessionId: "57", characterId: "8", roles: ["player"], enteredAt: "2026-11-19T16:40:12.331Z" }` |
 | `ms:playerLeftGame` | A sessão de um jogador em jogo terminou. | O mesmo que `ms:playerEnteredGame`, mais `reason: "disconnect"` |
+| `ms:playerDied` | (0.10.0) Um jogador em jogo morreu. | O mesmo que `ms:playerEnteredGame` |
+| `ms:playerRevived` | (0.10.0) Um jogador em jogo levantou-se: por `Players.revive` (`source: "revive"`, `health` dado) ou pelo respawn do jogo (`source: "game"`, `health: null`). | O mesmo que `ms:playerEnteredGame`, mais `health: 50, source: "revive"` |
 | `ms:sessionEnded` | Sessão terminada (desligar, kick, ban, timeout, reinício). | `{ sessionId: "57", userId: "12", reason: "disconnect" }` |
 
 ```javascript

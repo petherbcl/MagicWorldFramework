@@ -172,10 +172,10 @@ test("an apply failure after the spawn answer detaches the player (no half-appli
   assert.deepEqual(f.order, ["kick:Não foi possível carregar a personagem."]);
   assert.equal(failing.api.isPlaying(1), false);
 });
-test("api.version is 0.8.0 everywhere", () => {
+test("api.version is 0.9.0 everywhere", () => {
   const root = path.join(__dirname, "..");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "0.8.0");
-  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /versão 0.8.0/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, "0.9.0");
+  assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /versão 0.9.0/);
   assert.match(fs.readFileSync(path.join(root, "README.md"), "utf8"), /choosingSpawn/);
 });
 

@@ -105,14 +105,20 @@ function loadConfig(env = process.env, options = {}) {
     // Custom ESC menu (ms-core 0.9.0). false behaves like 0.8.1.
     customMenu,
     menu: MENU,
+    // Death and respawn (0.10.0, moved from ms-character). true: a dead player respawns by the game's own rules (full
+    // health). false: nobody respawns on their own and Core.Players.revive(playerId, health) decides the health they get up with.
+    respawn: boolean(env, "MS_RESPAWN_ENABLED", true),
     // Ambient NPC crowd (students, townsfolk, seat fillers), applied by each client once the session starts.
     population: Object.freeze({ ambient: boolean(env, "MS_AMBIENT_POPULATION", true), density: density(env, "MS_POPULATION_DENSITY", 1) }),
-    // Hide every native map/minimap icon (shops, Floo Flames, collectibles, quests...), applied by each client (ms-core 0.10.0).
+    // Hide every native map/minimap icon (shops, Floo Flames, collectibles, quests...), applied by each client (ms-core 0.11.0).
     hideNativeMapIcons: boolean(env, "MS_HIDE_NATIVE_MAP_ICONS", false),
     lockedMenuPages: parseMenuPages(env.MS_LOCKED_MENU_PAGES === undefined ? DEFAULT_LOCKED_MENU_PAGES : env.MS_LOCKED_MENU_PAGES),
     approvalTimeoutMs: integer(env, "MS_APPROVAL_TIMEOUT_SECONDS", 1800, 60, 86400) * 1000,
     accessPollMs: integer(env, "MS_ACCESS_POLL_SECONDS", 5, 1, 60) * 1000,
     maxSessions: 128,
+    // How long a leaving player's state save (persistence providers, e.g. ms-character) may take before the session is
+    // closed anyway; a save that takes longer is logged as SAVE_TIMEOUT and keeps running.
+    leaveSaveTimeoutMs: 15000,
     // SEC-03: how long a database outage is tolerated before sessions that are not ready are kicked.
     outageGraceMs: 5 * 60 * 1000,
     // R-02: native handshake semaphore (concurrent jobs, waiting queue, per-job timeout).

@@ -63,6 +63,11 @@ Events.on("loadingFinished", player => { if (open() && core.api.Users.get(player
 Events.on("playerDisconnect", player => {
   playerQuery?.forget(player.id); calls.delete(player.id); menuBuckets.delete(player.id); menuClosedBuckets.delete(player.id); menuDrops.delete(player.id); if (core) core.disconnect(player.id).catch(() => console.error("[ms-core] disconnect persistence failed"));
 });
+// Death and respawn (0.10.0): ms-core owns them once the player is in game; it re-emits them as ms:playerDied /
+// ms:playerRevived for the resources that persist the character. Never needs the database, so only `ready` is checked.
+const healthEvent = (label, fn) => { try { fn(); } catch { console.error("[ms-core] " + label + " handling failed"); } };
+Events.on("playerDied", player => { if (ready && core) healthEvent("death", () => core.died(player.id)); });
+Events.on("playerDownedEnded", player => { if (ready && core) healthEvent("stand-up", () => core.gotUp(player.id)); });
 Events.onClient("ms-core:sync", player => {
   if (!open() || !core.api.Users.get(player.id)) return;
   const now = Date.now(); if (now - (calls.get(player.id) || 0) < 1000) return;
@@ -83,6 +88,14 @@ const menuProviders = Object.freeze({
   },
   notify: (playerId, input, context) => optionalApi("ms-hud", "Hud")?.notify?.(playerId, input, context),
 });
+// State saved when a player in game leaves (core.js persistLeave): the character resource owns the character's state, so it
+// saves it; ms-core waits for it before closing the session. Resolved on every call (an `ensure ms-character` never leaves a
+// stale export); an unavailable resource is reported, never silently skipped.
+const persistence = Object.freeze([Object.freeze({ owner: "ms-character", save: info => {
+  const api = optionalApi("ms-character", "Characters");
+  if (typeof api?.saveOnLeave !== "function") throw new CoreError("PERSISTENCE_UNAVAILABLE");
+  return api.saveOnLeave(info);
+} })]);
 const menuBuckets = new Map();
 // `closed` has its own bucket: a burst of open/action must never cost the client the event that clears the server-side
 // menu (a stuck record would hide the HUD until the 10 min TIMEOUT). Still bounded against floods. menuDrops counts
@@ -155,7 +168,7 @@ Events.on("resourceStart", async name => {
       console.error("[ms-core] ms-sql has no database configured (set MS_SQL_URL in resources/ms-sql/.env); admissions remain closed"); return;
     }
     repository = new Repository(sqlApi); await repository.createTables(); await repository.endAbandonedSessions(config.serverKey);
-    game = createGameAdapter(config); core = createCore({ repository, config, game, databaseReady: () => sqlApi()?.isReady() === true, emit: (event, payload) => Events.emit(event, payload), menu: { providers: menuProviders } });
+    game = createGameAdapter(config); core = createCore({ repository, config, game, databaseReady: () => sqlApi()?.isReady() === true, emit: (event, payload) => Events.emit(event, payload), menu: { providers: menuProviders }, persistence });
     if (!Exports.register("Core", core.api)) throw new Error("EXPORT_REGISTRATION_FAILED");
     admissions = null; ready = true;
     // Flag off: no timer exists at all.
