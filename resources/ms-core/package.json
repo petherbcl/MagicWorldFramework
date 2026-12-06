@@ -20,6 +20,8 @@
       "shared/utils.js"
     ],
     "clientScripts": [
+      "client/callbacks.js",
+      "client/points.js",
       "client/main.js"
     ],
     "files": [
@@ -30,7 +32,10 @@
     ],
     "exports": [
       "Core",
-      "Utils"
+      "Utils",
+      "Callback",
+      "Commands",
+      "Points"
     ],
     "resourceDependencies": [
       "ms-sql"

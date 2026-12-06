@@ -129,6 +129,11 @@ function loadConfig(env = process.env, options = {}) {
     admission: Object.freeze({ concurrency: 3, maxQueue: 256, taskTimeoutMs: 15000 }),
     // Client Utils player queries (0.11.0): per-player bucket, radius cap and how far from the requester the coords may be (cm).
     playerQuery: Object.freeze({ burst: 10, refillMs: 200, maxDistance: 5000, maxOffset: 5000, maxResults: 32 }),
+    // Callback export (0.11.0): per-player bucket for requests and replies, JSON size cap (characters) for arguments and results,
+    // server -> client timeout and how many of those may wait per player.
+    callbacks: Object.freeze({ burst: 20, refillMs: 100, maxPayload: 16384, timeoutMs: 10000, maxPendingPerPlayer: 32 }),
+    // Commands export (0.11.0): per-player bucket over every registered chat command.
+    commands: Object.freeze({ burst: 5, refillMs: 1000 }),
     quarantineWorldBase: 3000000000,
     spawn: { position: { x: 385396, y: -480395.75, z: -77138.5 }, yaw: -126.9 },
     rolePermissions: { player: ["users.metadata.self"],

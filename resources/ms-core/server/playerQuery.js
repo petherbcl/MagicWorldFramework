@@ -9,7 +9,13 @@ const { within, toCoords } = require("../shared/utils");
 const MAX_REQUEST_ID = 2147483647;
 const KEYS = ["requestId", "mode", "coords", "maxDistance", "includePlayer"];
 
-const isPlainObject = value => value !== null && typeof value === "object" && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+// Plain object: `{}` or Object.create(null), also when made in another V8 context (another resource's realm has its own
+// Object.prototype, whose own prototype is null). Arrays, Map, Date and class instances are refused.
+const isPlainObject = value => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || (Object.getPrototypeOf(proto) === null && Object.prototype.toString.call(value) === "[object Object]");
+};
 const validRequestId = value => Number.isInteger(value) && value >= 1 && value <= MAX_REQUEST_ID;
 
 /** The requester's coordinate space: virtual world plus map, so equal coordinates in another dungeon or instance never match. */

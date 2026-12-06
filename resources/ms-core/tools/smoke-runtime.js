@@ -76,6 +76,21 @@ async function runScenario(name) {
     if(core.version!=="0.11.0" || core.Users.isReady(12345)!==false || await core.Users.hasPermission(12345,"admin")!==false) throw new Error("Invalid core export");
     const utils=Exports.get("ms-core","Utils");
     if(!utils || utils.side!=="server" || typeof utils.getClosestObject!=="function" || utils.getClosestObject({x:0,y:0,z:-9e6},1)!==null || utils.getClosestPed({x:0,y:0,z:-9e6})!==null || utils.getNearbyPeds({x:0,y:0,z:-9e6}).length!==0 || utils.getClosestPlayer({x:0,y:0,z:-9e6})!==null || utils.getNearbyPlayers({x:0,y:0,z:-9e6}).length!==0) throw new Error("Invalid ms-core Utils export");
+    let utilsPolls=0; let clientOnly=""; try { utils.raycastFromCamera(); } catch (error) { clientOnly=error.code; }
+    if(utils.getNearbyObjects({x:0,y:0,z:-9e6},1).length!==0 || clientOnly!=="CLIENT_ONLY" || utils.math.groupdigits(1234567.5)!=="1 234 567,5" || utils.math.round(1.005,2)!==1.01 || utils.math.clamp(5,0,3)!==3 || utils.math.lerp(0,10,0.5)!==5 || Math.round(utils.getRelativeCoords({x:0,y:0,z:0},90,{x:100,y:0,z:0}).y)!==100 || await utils.waitFor(()=>(++utilsPolls>2?utilsPolls:null),undefined,2000,10)!==3) throw new Error("Invalid ms-core Utils helpers");
+    const cb=Exports.get("ms-core","Callback");
+    if(!cb) throw new Error("Invalid ms-core Callback export");
+    const offCb=cb.register("ms-smoke:ping",()=>"pong");
+    if(cb.isRegistered("ms-smoke:ping")!==true) throw new Error("Invalid ms-core Callback export");
+    offCb();
+    const cbMissing=await cb.await("ms-smoke:ping",987654).then(()=>"resolved",error=>error&&error.code);
+    if(cb.isRegistered("ms-smoke:ping")!==false || cbMissing!=="PLAYER_NOT_FOUND") throw new Error("Invalid ms-core Callback behaviour: "+cbMissing);
+    const cmds=Exports.get("ms-core","Commands");
+    if(!cmds) throw new Error("Invalid ms-core Commands export");
+    const offCmd=cmds.add(["smokeping","sp"],{resource:"ms-smoke",params:[{name:"n",type:"integer",optional:true}]},()=>{});
+    if(cmds.has("SP")!==true || !cmds.list().some(e=>e.usage==="Uso: /smokeping [n]")) throw new Error("Invalid ms-core Commands behaviour");
+    offCmd();
+    if(cmds.has("smokeping")!==false) throw new Error("Invalid ms-core Commands behaviour");
     if(!core.Menu || core.Menu.enabled!==${scenario.expectMenu === true} || core.Menu.isOpen(1)!==false) throw new Error("Invalid core menu export");
     const characters=Exports.get("ms-character","Characters");
     if(!characters || characters.version!=="0.9.1" || characters.isPlaying(12345)!==false || characters.getSelected(12345)!==null) throw new Error("Invalid character export");

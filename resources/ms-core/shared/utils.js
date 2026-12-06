@@ -74,6 +74,145 @@ function codeError(code) {
   return error;
 }
 
+// Plain object: `{}` or Object.create(null), also when made in another V8 context (another resource's realm).
+const isPlainObject = value => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || (Object.getPrototypeOf(proto) === null && Object.prototype.toString.call(value) === "[object Object]");
+};
+
+// ---- Math (lib.math): pure, the same on both sides ----
+
+const MAX_PLACES = 15;
+
+/** `value` rounded to `places` decimals (0..15, default 0), half away from zero (2.5 -> 3, -2.5 -> -3). */
+function round(value, places = 0) {
+  if (!finite(value)) throw new TypeError("math.round: value must be a finite number");
+  if (!Number.isInteger(places) || places < 0 || places > MAX_PLACES) throw new TypeError("math.round: places must be an integer 0..15");
+  const abs = Math.abs(value), text = String(abs);
+  // Shifting by exponent avoids the binary error of abs * 10^n (1.005 -> 1.01, not 1.00).
+  const rounded = text.includes("e") ? Math.round(abs * 10 ** places) / 10 ** places : Number(Math.round(Number(text + "e" + places)) + "e-" + places);
+  const result = value < 0 ? -rounded : rounded;
+  return result === 0 ? 0 : result; // never -0
+}
+
+/** `value` kept within [min, max]. Throws TypeError when min > max or any argument is not a number. */
+function clamp(value, min, max) {
+  for (const n of [value, min, max]) if (typeof n !== "number" || Number.isNaN(n)) throw new TypeError("math.clamp: arguments must be numbers");
+  if (min > max) throw new TypeError("math.clamp: min must not be greater than max");
+  return Math.min(Math.max(value, min), max);
+}
+
+/** Linear interpolation from `start` to `finish` by `t` (0 = start, 1 = finish; not clamped). Numbers or { x, y, z }. */
+function lerp(start, finish, t) {
+  if (!finite(t)) throw new TypeError("math.lerp: t must be a finite number");
+  if (finite(start) && finite(finish)) return start + (finish - start) * t;
+  const a = toCoords(start), b = toCoords(finish);
+  if (!a || !b) throw new TypeError("math.lerp: start and finish must both be finite numbers or both { x, y, z }");
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+}
+
+/**
+ * `value` with its integer digits grouped in threes, pt-PT style by default: groupdigits(1234567.5) === "1 234 567,5".
+ * Takes a finite number or a decimal string (BIGINT ids and amounts come back as strings). Fractional digits are kept as given.
+ */
+function groupdigits(value, separator = " ", decimal = ",") {
+  if (typeof separator !== "string" || separator.length > 4) throw new TypeError("math.groupdigits: separator must be a string of at most 4");
+  if (typeof decimal !== "string" || decimal.length > 4) throw new TypeError("math.groupdigits: decimal must be a string of at most 4");
+  const text = finite(value) ? String(value) : value;
+  const match = typeof text === "string" ? /^(-?)(\d{1,64})(?:\.(\d{1,64}))?$/.exec(text) : null;
+  if (!match) throw new TypeError("math.groupdigits: value must be a finite number or a decimal string");
+  const [, sign, int, fraction] = match;
+  return sign + int.replace(/\B(?=(\d{3})+(?!\d))/g, separator) + (fraction ? decimal + fraction : "");
+}
+
+const math = Object.freeze({ round, clamp, lerp, groupdigits });
+
+// ---- Rotation (Unreal: X forward, Y right, Z up; degrees; yaw 0 faces +X, yaw 90 faces +Y) ----
+
+const RAD = Math.PI / 180;
+
+function toRotation(name, rotation) {
+  if (finite(rotation)) return { pitch: 0, yaw: rotation, roll: 0 };
+  if (rotation && typeof rotation === "object") {
+    let pitch, yaw, roll;
+    try { ({ pitch = 0, yaw, roll = 0 } = rotation); } catch { pitch = NaN; }
+    if (finite(pitch) && finite(yaw) && finite(roll)) return { pitch, yaw, roll };
+  }
+  throw new TypeError(name + ": rotation must be a yaw in degrees or { pitch?, yaw, roll? } with finite numbers");
+}
+
+/** The unit axes of a rotation (FRotationMatrix rows): forward, right and up in world space. */
+function axesOf({ pitch, yaw, roll }) {
+  const sp = Math.sin(pitch * RAD), cp = Math.cos(pitch * RAD), sy = Math.sin(yaw * RAD), cy = Math.cos(yaw * RAD);
+  const sr = Math.sin(roll * RAD), cr = Math.cos(roll * RAD);
+  return {
+    forward: { x: cp * cy, y: cp * sy, z: sp },
+    right: { x: sr * sp * cy - cr * sy, y: sr * sp * sy + cr * cy, z: -sr * cp },
+    up: { x: -(cr * sp * cy + sr * sy), y: cy * sr - cr * sp * sy, z: cr * cp },
+  };
+}
+
+/**
+ * The point at `offset` from `coords` in the frame of `rotation` (lib.getRelativeCoords): offset.x is forward, offset.y right,
+ * offset.z up, in centimetres. `rotation` is a yaw in degrees (e.g. a player's facing) or a Rotator { pitch?, yaw, roll? }.
+ */
+function getRelativeCoords(coords, rotation, offset) {
+  const origin = toCoords(coords);
+  if (!origin) throw new TypeError("getRelativeCoords: coords must be { x, y, z } with finite numbers");
+  const { forward, right, up } = axesOf(toRotation("getRelativeCoords", rotation));
+  const local = toCoords(offset);
+  if (!local) throw new TypeError("getRelativeCoords: offset must be { x, y, z } with finite numbers");
+  const axis = key => origin[key] + forward[key] * local.x + right[key] * local.y + up[key] * local.z;
+  return { x: axis("x"), y: axis("y"), z: axis("z") };
+}
+
+// ---- waitFor (lib.waitFor) ----
+
+const WAIT_DEFAULT_TIMEOUT_MS = 1000;
+const WAIT_DEFAULT_INTERVAL_MS = 50;
+const WAIT_MAX_INTERVAL_MS = 60000;
+const settled = value => value !== undefined && value !== null && value !== false;
+
+/** waitFor over injected timers: setTimer(fn, ms) and now() -> ms. */
+function createWaitFor({ setTimer, now }) {
+  /**
+   * Calls `check` now and then every `interval` ms until it returns (or resolves to) something other than undefined, null or
+   * false, and resolves with that value. Rejects with check's own error, or on `timeout` ms (default 1000; false waits forever)
+   * with an Error whose code is TIMEOUT and whose message is `message` when given.
+   */
+  return function waitFor(check, message, timeout = WAIT_DEFAULT_TIMEOUT_MS, interval = WAIT_DEFAULT_INTERVAL_MS) {
+    if (typeof check !== "function") return Promise.reject(new TypeError("waitFor: check must be a function"));
+    if (message !== undefined && message !== null && typeof message !== "string") return Promise.reject(new TypeError("waitFor: message must be a string"));
+    if (timeout !== false && (!finite(timeout) || timeout < 0)) return Promise.reject(new TypeError("waitFor: timeout must be a number >= 0 or false"));
+    if (!finite(interval) || interval < 0 || interval > WAIT_MAX_INTERVAL_MS) return Promise.reject(new TypeError("waitFor: interval must be 0..60000 ms"));
+    if (typeof setTimer !== "function" || typeof now !== "function") return Promise.reject(new Error("waitFor: native API unavailable (timers)"));
+    const started = now();
+    return new Promise((resolve, reject) => {
+      const attempt = () => {
+        Promise.resolve().then(check).then(value => {
+          if (settled(value)) { resolve(value); return; }
+          if (timeout !== false && now() - started >= timeout) {
+            const error = new Error(message || "waitFor: timed out after " + timeout + " ms");
+            error.code = "TIMEOUT";
+            reject(error);
+            return;
+          }
+          setTimer(attempt, interval);
+        }).catch(reject);
+      };
+      attempt();
+    });
+  };
+}
+
+// ---- Raycast from the camera (lib.raycast.fromCamera): client only ----
+
+const RAYCAST_DEFAULT_DISTANCE = 1000; // 10 m
+const RAYCAST_MAX_DISTANCE = 100000;   // 1 km; beyond what is streamed in there is no collision anyway
+const TRACE_OPTIONS = Object.freeze(["channel", "objectTypes", "complex", "ignore", "ignoreSelf"]);
+const NEARBY_OBJECTS_LIMIT = 100;
+
 /**
  * runtime.side "server": worldObjects(), npcs(), characters() and players() list the live native entities;
  *   isPlayerEligible(player) (optional) keeps only some players (main.js: players in game).
@@ -110,6 +249,24 @@ function createUtils(runtime) {
   function getClosestObject(coords, maxDistance) {
     const center = checkArgs("getClosestObject", coords, maxDistance);
     return server ? closestObjectServer(center, maxDistance) : closestObjectClient(center, maxDistance);
+  }
+
+  /** Every object within `maxDistance` (cm) of `coords`, nearest first: [{ handle, coords, distance }]. Client: at most 100. */
+  function getNearbyObjects(coords, maxDistance) {
+    const center = checkArgs("getNearbyObjects", coords, maxDistance);
+    if (server) {
+      return within(list(runtime, "worldObjects", "getNearbyObjects"), center, maxDistance, handle => handle?.position)
+        .map(found => ({ handle: found.item, coords: found.coords, distance: found.distance }));
+    }
+    if (typeof runtime.levelObjectsNear !== "function") throw new Error("getNearbyObjects: native API unavailable (levelObjectsNear)");
+    const radius = Math.min(maxDistance, CLIENT_MAX_RADIUS);
+    const rows = runtime.levelObjectsNear({ center, radius, limit: NEARBY_OBJECTS_LIMIT }) || [];
+    return rows.flatMap(info => {
+      const position = toCoords(info?.position);
+      if (!position || typeof info.key !== "string") return [];
+      const distance = finite(info.distance) ? info.distance : Math.sqrt(distanceSquared(center, position));
+      return distance <= radius ? [{ handle: info.key, coords: position, distance }] : [];
+    }).sort((a, b) => a.distance - b.distance);
   }
 
   // ---- Peds (never players, never beasts) ----
@@ -199,7 +356,57 @@ function createUtils(runtime) {
     return playersWithinClient("getNearbyPlayers", "nearby", center, maxDistance, include);
   }
 
-  return Object.freeze({ side: runtime.side, getClosestObject, getClosestPed, getNearbyPeds, getClosestPlayer, getNearbyPlayers });
+  // ---- Raycast ----
+
+  function traceOptions(options) {
+    if (options === undefined) return {};
+    if (!isPlainObject(options)) throw new TypeError("raycastFromCamera: options must be an object");
+    const out = {};
+    for (const key of Object.keys(options)) {
+      if (!TRACE_OPTIONS.includes(key)) throw new TypeError("raycastFromCamera: unknown option " + key + " (allowed: " + TRACE_OPTIONS.join(", ") + ")");
+      if (options[key] !== undefined) out[key] = Array.isArray(options[key]) ? [...options[key]] : options[key];
+    }
+    return out; // World.lineTrace validates the values themselves (TypeError)
+  }
+
+  /**
+   * Traces from the game camera along its view for `maxDistance` cm (default 1000 = 10 m, at most 100000) and returns the first
+   * blocking hit, or null on a miss or without a camera (menu, loading screen). Client only: the server has no world to trace.
+   */
+  function raycastFromCamera(maxDistance = RAYCAST_DEFAULT_DISTANCE, options) {
+    if (server) throw Object.assign(new Error("raycastFromCamera: client only (the server has no world to trace)"), { code: "CLIENT_ONLY" });
+    if (!finite(maxDistance) || maxDistance <= 0) throw new TypeError("raycastFromCamera: maxDistance must be a finite number > 0");
+    const trace = traceOptions(options);
+    if (typeof runtime.captureCamera !== "function" || typeof runtime.lineTrace !== "function") throw new Error("raycastFromCamera: native API unavailable (Camera.capture, World.lineTrace)");
+    const view = runtime.captureCamera();
+    const start = toCoords(view?.position);
+    if (!start || !view.rotation) return null;
+    const { forward } = axesOf(toRotation("raycastFromCamera", { pitch: view.rotation.pitch, yaw: view.rotation.yaw, roll: 0 }));
+    const range = Math.min(maxDistance, RAYCAST_MAX_DISTANCE);
+    const end = { x: start.x + forward.x * range, y: start.y + forward.y * range, z: start.z + forward.z * range };
+    const hit = runtime.lineTrace(start, end, trace);
+    const coords = toCoords(hit?.impactPoint) || toCoords(hit?.location);
+    if (!coords) return null;
+    const entity = hit.entity && typeof hit.entity.type === "string" && finite(hit.entity.id) ? { type: hit.entity.type, id: hit.entity.id } : null;
+    return {
+      coords,
+      normal: toCoords(hit.impactNormal) || toCoords(hit.normal),
+      distance: finite(hit.distance) ? hit.distance : Math.sqrt(distanceSquared(start, coords)),
+      entity,
+      levelObject: typeof hit.levelObject === "string" ? hit.levelObject : null,
+      surface: typeof hit.surface === "string" ? hit.surface : null,
+      objectType: typeof hit.objectType === "string" ? hit.objectType : null,
+      start, end,
+    };
+  }
+
+  const waitFor = createWaitFor({
+    setTimer: runtime.setTimer ?? (typeof setTimeout === "function" ? (fn, ms) => setTimeout(fn, ms) : undefined),
+    now: runtime.now ?? Date.now,
+  });
+
+  return Object.freeze({ side: runtime.side, getClosestObject, getNearbyObjects, getClosestPed, getNearbyPeds, getClosestPlayer, getNearbyPlayers,
+    raycastFromCamera, getRelativeCoords, waitFor, math });
 }
 
 /**
@@ -240,6 +447,7 @@ function createPlayerRequester({ emitServer, setTimer, clearTimer, timeoutMs = P
   return Object.freeze({ request, handleResult, cancelAll, pendingCount: () => pending.size });
 }
 
+const timerOf = g => (typeof g.setTimeout === "function" ? (fn, ms) => g.setTimeout(fn, ms) : undefined);
 const getAll = manager => (manager && typeof manager.getAll === "function" ? () => manager.getAll() : undefined);
 
 /** The runtime for the current side from the native globals, or null when neither side's API is present. */
@@ -248,7 +456,8 @@ function runtimeFromGlobals(g) {
   if (env?.isServer) {
     const worldObjects = getAll(g.WorldObjectManager);
     if (!worldObjects) return null;
-    return { side: "server", worldObjects, npcs: getAll(g.NPCManager), characters: getAll(g.CharacterManager), players: getAll(g.PlayerManager) };
+    return { side: "server", worldObjects, npcs: getAll(g.NPCManager), characters: getAll(g.CharacterManager), players: getAll(g.PlayerManager),
+      setTimer: timerOf(g) };
   }
   // The server also has a LevelObjects global, without near: only the client's has it.
   if (env?.isClient && g.LevelObjects && typeof g.LevelObjects.near === "function") {
@@ -257,14 +466,17 @@ function runtimeFromGlobals(g) {
       side: "client",
       levelObjectsNear: options => g.LevelObjects.near(options),
       scheduledEntities: world && typeof world.scheduledEntities === "function" ? () => world.scheduledEntities() : undefined,
+      lineTrace: world && typeof world.lineTrace === "function" ? (start, end, options) => world.lineTrace(start, end, options) : undefined,
+      captureCamera: g.Camera && typeof g.Camera.capture === "function" ? () => g.Camera.capture() : undefined,
+      setTimer: timerOf(g),
     };
   }
   return null;
 }
 
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { createUtils, createPlayerRequester, runtimeFromGlobals, within, toCoords, checkArgs,
-    CLIENT_MAX_RADIUS, CLIENT_SCAN_LIMIT, DEFAULT_DISTANCE, PLAYER_QUERY_EVENT, PLAYER_RESULT_EVENT, PLAYER_REQUEST_TIMEOUT_MS, PLAYER_MAX_PENDING };
+  module.exports = { createUtils, createPlayerRequester, createWaitFor, runtimeFromGlobals, within, toCoords, checkArgs, math, getRelativeCoords,
+    CLIENT_MAX_RADIUS, NEARBY_OBJECTS_LIMIT, RAYCAST_DEFAULT_DISTANCE, RAYCAST_MAX_DISTANCE, WAIT_DEFAULT_TIMEOUT_MS, WAIT_DEFAULT_INTERVAL_MS, CLIENT_SCAN_LIMIT, DEFAULT_DISTANCE, PLAYER_QUERY_EVENT, PLAYER_RESULT_EVENT, PLAYER_REQUEST_TIMEOUT_MS, PLAYER_MAX_PENDING };
 }
 
 // Client registration only (the server registers from server/main.js; tests require this file without the globals).
@@ -276,6 +488,8 @@ if (typeof Exports !== "undefined" && typeof ExecutionEnvironment !== "undefined
       ExecutionEnvironment,
       LevelObjects: typeof LevelObjects !== "undefined" ? LevelObjects : undefined,
       World: typeof World !== "undefined" ? World : undefined,
+      Camera: typeof Camera !== "undefined" ? Camera : undefined,
+      setTimeout: typeof setTimeout !== "undefined" ? setTimeout : undefined,
     });
     if (!runtime) console.error("[ms-core] Utils not registered: native object API missing");
     else {
