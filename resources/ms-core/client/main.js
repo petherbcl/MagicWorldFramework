@@ -32,8 +32,33 @@ let handoff = null;
 let menuCustom = false;          // customMenu of the last session payload
 let wantedPages = [];            // MS_LOCKED_MENU_PAGES of the last payload (what rehold gives back)
 let menuDisabled = [];           // MS_DISABLED_GAME_MENUS of the last payload
+// ESC mode (ms-core 0.11.0): the pause-menu hold also shuts every page hotkey, M included, so while the menu is available and
+// MS_LOCKED_MENU_PAGES does not keep "map", ms-core takes only ESC from the game (Game.setKeySwallowed) and M stays the game's
+// own map key (no Map button in our menu). Trade-off measured in the spike (S13): a swallowed ESC does not close a native page,
+// so the map closes with M. With "map" locked (or pauseMenu in MS_DISABLED_GAME_MENUS) the pause hold of 0.9.0 is used as before.
+// `nativeAfterSettings`: a Settings hand-off opened the native pause menu in ESC mode; until the next ESC or M seen by Key.bind
+// the pause hold is used instead (ESC must reach the game to close it, S2), and `nativeKeyHandler` is the M bound meanwhile.
+let escapeSwallowed = false;     // what this script holds with Game.setKeySwallowed("escape")
+let nativeAfterSettings = false;
+let nativeKeyHandler = null;
 const menuPauseConfigured = () => menuDisabled.includes("pauseMenu");
-const menuPauseHeld = () => menuPauseConfigured() || (menuCustom && handoff === null);
+const menuMapLocked = () => wantedPages.includes("map");
+const menuEscapeMode = () => menuCustom && menuAvail !== null && !menuMapLocked() && !menuPauseConfigured();
+const menuEscapeHeld = () => menuEscapeMode() && handoff === null && !nativeAfterSettings;
+// A swallow that failed falls back to the pause hold, so ESC never opens the native menu and ours at once.
+const menuPauseHeld = () => menuPauseConfigured()
+  || (menuCustom && handoff === null && (!menuEscapeMode() || nativeAfterSettings || !escapeSwallowed));
+function applyEscapeSwallow() {
+  const wanted = menuEscapeHeld();
+  if (wanted === escapeSwallowed) return;
+  try { Game.setKeySwallowed("escape", wanted); escapeSwallowed = wanted; }
+  catch (error) { console.log("[ms-core] escape swallow " + wanted + " failed: " + (error && error.message || error)); }
+}
+// Swallow first: the pause hold depends on whether the swallow took.
+function applyEscapeHolds() {
+  applyEscapeSwallow();
+  Game.setPauseMenuEnabled(!menuPauseHeld());
+}
 function setLockedPages(pages) {
   wantedPages = Array.isArray(pages) ? pages.filter(page => typeof page === "string") : [];
   const wanted = new Set(wantedPages);
@@ -54,7 +79,7 @@ function setLockedPages(pages) {
 function applyGameMenus(disabled, unauthenticated) {
   menuDisabled = Array.isArray(disabled) ? disabled.filter(name => typeof name === "string") : [];
   const off = new Set(menuDisabled);
-  Game.setPauseMenuEnabled(!menuPauseHeld());
+  applyEscapeHolds();
   Game.setActionScreenEnabled(!(unauthenticated || off.has("actionScreen")));
   Game.setToolWheelEnabled(!(unauthenticated || off.has("toolWheel")));
 }
@@ -251,6 +276,7 @@ function menuValidHole(value) {
 // ---- Page state (plan 4.5) ---------------------------------------------------------------------------------------------------------
 const menuIsDead = known => known.dead === true || (known.hp !== null && known.hp <= 0 && known.downed !== true);
 function menuAction(cur, id, allowed) {
+  if (id === "map" && !menuMapLocked()) return { enabled: false, hidden: true };   // M is the game's own map key (ESC mode)
   const action = { enabled: false };
   const label = id === "map" ? cur.labels.map : cur.labels.settings;
   if (!allowed || menuPauseConfigured()) action.reason = "LOCKED";   // pauseMenu in MS_DISABLED_GAME_MENUS: our menu wins, the hold never lifts
@@ -341,6 +367,7 @@ function menuRequest(cur) {
   Events.emitServer("ms-core:menu:open", {});
 }
 function menuOnEscape() {
+  menuEndNative("ESC");   // the native menu of a Settings hand-off is closed (or closing): ESC mode again
   if (handoff !== null) {   // ESC never opens our menu during a hand-off; for Settings it is the native key
     if (handoff.id === "settings") menuHandoffPress();
     return;
@@ -378,6 +405,8 @@ function menuRehold(reason) {
   handoff = null;
   h.timers.window = menuCancel(h.timers.window); h.timers.rehold = menuCancel(h.timers.rehold);
   if (h.keyHandler !== null) menuAttempt("Key.unbind " + h.key, () => Key.unbind(h.key, "down", h.keyHandler));
+  if (reason === "KEY" && h.id === "settings" && menuEscapeMode()) menuBeginNative();   // the native menu is open now
+  menuAttempt("applyEscapeSwallow", applyEscapeSwallow);
   if (h.pauseReleased) menuAttempt("Game.setPauseMenuEnabled", () => Game.setPauseMenuEnabled(!menuPauseHeld()));
   if (h.releasedPage !== null) menuAttempt("setLockedPages", () => setLockedPages(wantedPages));
   menuPauseState("rehold " + reason);
@@ -392,6 +421,25 @@ function menuHandoffPress() {
   swallowEscapeUntil = Date.now() + SWALLOW_ESCAPE_MS;
   h.timers.rehold = setTimeout(menuGuarded("rehold", () => menuRehold("KEY")), HANDOFF_REHOLD_DELAY_MS);
 }
+// ESC mode after a Settings hand-off: pause hold on and ESC left to the game (it closes the native menu, S2) until Key.bind sees
+// ESC or M again, which means the native menu no longer has the input. That M press itself is lost (the pause hold ignored it).
+function menuBeginNative() {
+  if (nativeAfterSettings) return;
+  nativeAfterSettings = true;
+  // Key.bind saw M, so the native menu is closed: the next ESC is a real one and is not swallowed either.
+  const handler = menuGuarded("native M", () => { swallowEscapeUntil = 0; menuEndNative("KEY_M"); });
+  if (menuAttempt("Key.bind m", () => Key.bind("m", "down", handler)) === true) nativeKeyHandler = handler;
+}
+function menuEndNative(reason, apply = true) {
+  if (!nativeAfterSettings) return false;
+  nativeAfterSettings = false;
+  const handler = nativeKeyHandler;
+  nativeKeyHandler = null;
+  if (handler !== null) menuAttempt("Key.unbind m", () => Key.unbind("m", "down", handler));
+  if (apply) menuAttempt("applyEscapeHolds", applyEscapeHolds);
+  menuLog("native menu presumed closed: " + reason);
+  return true;
+}
 function menuActionStart(cur, id) {
   const failed = () => menuToPage(cur, "ms-menu:transition", { id, state: "failed" });
   if (handoff !== null) return;   // one hand-off at a time: further clicks are ignored
@@ -402,6 +450,7 @@ function menuActionStart(cur, id) {
   const ownsPage = heldPages.has(id);
   h.pauseReleased = true;
   let ok = menuAttempt("Game.setPauseMenuEnabled(true)", () => { Game.setPauseMenuEnabled(true); return true; }) === true;
+  if (ok) { menuAttempt("applyEscapeSwallow", applyEscapeSwallow); ok = !escapeSwallowed; }   // ESC mode: ESC back to the game
   if (ok && ownsPage) {
     h.releasedPage = id;
     heldPages.delete(id);
@@ -548,7 +597,15 @@ function menuUnbindEscape() {
   menuEscape = null;
   menuAttempt("Key.unbind escape", () => Key.unbind("escape", "down", handler));
 }
-function menuDropAvailability() { menuAvail = null; swallowEscapeUntil = 0; menuRehold("SESSION_LOST"); menuUnbindEscape(); }
+// Leaving ESC mode gives the swallow back and puts the pause hold on again (only when ESC mode or its leftovers were live).
+function menuDropAvailability() {
+  const wasEscape = menuEscapeMode() || escapeSwallowed || nativeAfterSettings;
+  menuAvail = null; swallowEscapeUntil = 0;
+  menuEndNative("SESSION_LOST", false);
+  const reheld = menuRehold("SESSION_LOST");
+  menuUnbindEscape();
+  if (wasEscape && !reheld) menuAttempt("applyEscapeHolds", applyEscapeHolds);
+}
 // Called with every valid ms-core:session payload (after the login flow handled it).
 function menuSession(state) {
   menuCustom = state.customMenu === true;
@@ -568,6 +625,7 @@ function menuOnAvailability(value) {
   if (!data.enabled) { menuDropAvailability(); closeMenu("SESSION_LOST"); return; }
   menuAvail = { sessionId: data.sessionId, actions: { map: data.actions.map, settings: data.actions.settings } };
   menuBindEscape();
+  if (menuEscapeMode() || escapeSwallowed) menuAttempt("applyEscapeHolds", applyEscapeHolds);   // ESC mode starts in game
   if (menu !== null && menu.sessionId !== data.sessionId) closeMenu("SESSION_LOST");
   else if (menu !== null) menuPushState(menu, false);
 }
@@ -642,7 +700,7 @@ Events.on("ms-core:collision", value => {
 });
 Events.on("resourceStart", name => { if (name === "ms-core") Events.emitServer("ms-core:sync"); });
 Events.on("worldReady", () => {
-  menuGuarded("worldReady", () => { menuRehold("WORLD_CHANGED"); closeMenu("WORLD_CHANGED", { notify: true }); })();   // the preview ends when another map loads
+  menuGuarded("worldReady", () => { menuEndNative("WORLD_CHANGED"); menuRehold("WORLD_CHANGED"); closeMenu("WORLD_CHANGED", { notify: true }); })();   // the preview ends when another map loads
   Events.emitServer("ms-core:sync");
 });
 Events.on("resourceStop", name => {
@@ -656,6 +714,7 @@ Events.on("resourceStop", name => {
   hiddenMapCategories.clear();
   LocalPlayer.restorePlayerInput();
   setLockedPages([]);
+  if (escapeSwallowed) { try { Game.setKeySwallowed("escape", false); } catch (error) { /* resource is stopping */ } escapeSwallowed = false; }
   Game.setPauseMenuEnabled(true);
   Game.setActionScreenEnabled(true);
   Game.setToolWheelEnabled(true);

@@ -18,6 +18,7 @@
 //                          playtime: { totalMinutes, sessionMinutes } | null,
 //                          stats: [ { id, value } ]   (lastSession: ISO string or null),
 //                          actions: { map, settings }  each { enabled, reason?: "DOWNED" | "BUSY" | "LOCKED", keyLabel? },
+//                                       map may be { enabled: false, hidden: true }: no Map button (M is the game's own key),
 //                          pauseKeyLabel?: string }
 //   "ms-menu:preview"    { status: "ok" | "unavailable", reason?: "REFUSED" | "HDR" }
 //   "ms-menu:transition" { id, state: "ready" | "failed", keyLabel? }

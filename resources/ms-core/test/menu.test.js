@@ -8,7 +8,8 @@ const { loadConfig } = require("../server/config");
 // Fakes only: no database. The repository is just enough to drive a session to ready and into the game.
 function fixture(t, { env = {}, providers, repoRoles } = {}) {
   let now = 1000000, sessionSeq = 0;
-  const config = loadConfig(env, { logger: null });
+  // "map" locked by default: the Map button exists (without it M is the game's own map key, see the ESC mode test).
+  const config = loadConfig({ MS_LOCKED_MENU_PAGES: "map", ...env }, { logger: null });
   const sent = [], events = [], kicks = [], notices = [], errors = [];
   const roles = repoRoles || {};
   const repository = {
@@ -291,5 +292,18 @@ describe("custom menu", () => {
     const open = fixture(t); const q = await open.playing();
     assert.deepEqual(open.names("ms-core:menu:availability")[0].payload.actions, { map: true, settings: true });
     assert.equal(q.sessionId, open.names("ms-core:menu:availability")[0].payload.sessionId);
+  });
+
+  test("map not in MS_LOCKED_MENU_PAGES: availability has no Map action and a map action is ignored; Settings still works", async t => {
+    for (const pages of ["", "quests,inventory"]) {
+      const f = fixture(t, { env: { MS_LOCKED_MENU_PAGES: pages } });
+      const p = await f.playing();
+      assert.deepEqual(f.names("ms-core:menu:availability").map(v => v.payload),
+        [{ sessionId: p.sessionId, enabled: true, actions: { map: false, settings: true } }], pages);
+      f.core.menuRequest(1); f.core.menuAction(1, { id: "map", keyLabel: "M" }); f.core.menuClosed(1, { reason: "ACTION" });
+      assert.deepEqual(f.evs("ms:menuClosed").map(e => [e.payload.reason, e.payload.action]), [["USER", null]], pages);
+      f.advance(1000); f.core.menuRequest(1); f.core.menuAction(1, { id: "settings", keyLabel: "Escape" }); f.core.menuClosed(1, { reason: "ACTION" });
+      assert.deepEqual(f.evs("ms:menuClosed").at(-1).payload.action, "settings", pages);
+    }
   });
 });

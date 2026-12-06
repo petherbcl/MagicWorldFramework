@@ -21,7 +21,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
   };
   // Custom ESC menu (plan TASK-04): pure state machine composed here; with the flag off it is inert.
   const menu = createMenu({ enabled: config.customMenu === true, settings: config.menu, disabledGameMenus: config.disabledGameMenus || [],
-    sessions, current, send: (s, name, payload) => game.send(s.player, name, payload), emit: event,
+    lockedMenuPages: config.lockedMenuPages || [], sessions, current, send: (s, name, payload) => game.send(s.player, name, payload), emit: event,
     providers: menuOptions.providers || {}, logger, clock });
   const snapshot = s => ({ sessionId: s.sessionId, playerId: s.playerId, userId: s.userId,
     status: s.status, authenticated: s.authenticated,

@@ -20,12 +20,14 @@ const isoOrNull = value => {
 // `sessions` (the core's map), delivery goes through the injected `send`/`emit`, and the data of other resources comes
 // from synchronous `providers` ({ character, money, clock, notify }), each isolated with try/catch.
 //   `current(s)` is the core's own "session still attached and core not stopping" check.
-function createMenu({ enabled = false, settings, disabledGameMenus = [], sessions, current, send, emit, providers = {}, logger = console, clock = Date.now }) {
+function createMenu({ enabled = false, settings, disabledGameMenus = [], lockedMenuPages = [], sessions, current, send, emit, providers = {}, logger = console, clock = Date.now }) {
   const on = enabled === true;
   const open = new Map();         // playerId -> m
   const lastRequest = new Map();  // playerId -> { s, at }
   const hints = new Map();        // playerId -> { s, sessionId, due, input }
   const actionsEnabled = !disabledGameMenus.includes("pauseMenu");
+  // The Map button exists only while MS_LOCKED_MENU_PAGES keeps "map": otherwise M is the game's own map key (ESC mode, 0.11.0).
+  const mapEnabled = actionsEnabled && lockedMenuPages.includes("map");
 
   const fail = code => { try { logger.error("[ms-core] menu: " + code); } catch { /* logger must never break the menu */ } };
   // Session eligible to have the menu: attached, ready, with a character in game.
@@ -138,7 +140,7 @@ function createMenu({ enabled = false, settings, disabledGameMenus = [], session
     const m = open.get(playerId);
     if (!on || !m || !valid(m) || !input || typeof input !== "object") return;
     const id = menuAction(input.id);
-    if (!id || !actionsEnabled) return;
+    if (!id || !actionsEnabled || (id === "map" && !mapEnabled)) return;
     m.pendingAction = { id, keyLabel: menuKeyLabel(input.keyLabel) };
   }
   // The client already destroyed its view. Only client reasons are accepted; ACTION needs a pending validated action.
@@ -166,7 +168,7 @@ function createMenu({ enabled = false, settings, disabledGameMenus = [], session
   function availability(s) {
     if (!on || !eligible(s)) return;
     try {
-      deliver(s, "ms-core:menu:availability", { sessionId: s.sessionId, enabled: true, actions: { map: actionsEnabled, settings: actionsEnabled } });
+      deliver(s, "ms-core:menu:availability", { sessionId: s.sessionId, enabled: true, actions: { map: mapEnabled, settings: actionsEnabled } });
     } catch { fail("MENU_SEND_FAILED"); }
   }
   function tick() {

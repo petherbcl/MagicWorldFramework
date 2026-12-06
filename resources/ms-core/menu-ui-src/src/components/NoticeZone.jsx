@@ -28,7 +28,7 @@ export function reasonText(actions) {
   const texts = [];
   for (const id of ["map", "settings"]) {
     const action = actions?.[id];
-    if (!action || action.enabled === true) continue;
+    if (!action || action.enabled === true || action.hidden === true) continue;
     const text = action.reason === "DOWNED" ? `${LABELS[id]} indisponível enquanto estás inconsciente.` : "Indisponível de momento.";
     if (!texts.includes(text)) texts.push(text);
   }

@@ -11,7 +11,7 @@ import "./styles/menu-panel.css";
 // Composition slots of MenuPanel. `info` is the whole information column (InfoColumn renders `.menu-info` itself, so
 // MenuPanel does not wrap it). `footer` children sit in `.menu-footer` (grid: key hint | notice zone | actions).
 // While a hand-off to the native menu runs, `setBusy(true)` makes ESC ignored. DOM order = Tab order:
-// Fechar (header), Tentar de novo (info), Mapa, Settings.
+// Fechar (header), Tentar de novo (info), Mapa (absent when `hidden`: M is the game's own map key), Settings.
 function Footer({ state, setBusy, onReady }) {
   const h = useHandoff({ onReady });
   const busy = h.pending !== null;
@@ -35,7 +35,7 @@ function Footer({ state, setBusy, onReady }) {
       <KeyHint keyLabel="ESC">Fechar</KeyHint>
       <NoticeZone busy={busy} failed={h.failed} actions={actions} />
       <div className="flex items-center gap-4">
-        {button("map", actions.map.keyLabel, actions.map.keyLabel)}
+        {actions.map.hidden ? null : button("map", actions.map.keyLabel, actions.map.keyLabel)}
         {button("settings", null, state.pauseKeyLabel)}
       </div>
     </>

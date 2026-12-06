@@ -42,6 +42,8 @@ function playtime(raw) {
 // DOWNED keeps its own text; BUSY, LOCKED and anything unknown share the "unavailable" text (handoff 5.3).
 function action(raw) {
   if (!isObject(raw)) return { enabled: false, reason: "BUSY", keyLabel: null };
+  // `hidden: true` (exactly) drops the button: the Map one when M is the game's own map key (ms-core 0.11.0).
+  if (raw.hidden === true) return { enabled: false, reason: null, keyLabel: null, hidden: true };
   const keyLabel = formatKeyLabel(raw.keyLabel);
   if (raw.enabled === true) return { enabled: true, reason: null, keyLabel };
   return { enabled: false, reason: raw.reason === "DOWNED" ? "DOWNED" : "BUSY", keyLabel };
