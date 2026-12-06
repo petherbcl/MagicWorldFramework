@@ -21,7 +21,7 @@ function fixture(t, { env = {}, providers, repoRoles } = {}) {
     async characterRoles(id) { return roles[id] || ["player"]; },
     async endSession() {},
   };
-  const game = { restrict() {}, release() {}, cancel() {}, kick(p, reason) { kicks.push({ playerId: p.id, reason }); },
+  const game = { restrict() {}, release() {}, cancel() {}, applyHealthRules() {}, isDead: () => false, revive: () => false, kill() {}, kick(p, reason) { kicks.push({ playerId: p.id, reason }); },
     send(p, name, payload) { sent.push({ playerId: p.id, name, payload: JSON.parse(JSON.stringify(payload)) }); } };
   const fake = {
     character: () => ({ characterId: "55", firstName: "Harry", lastName: "Potter", house: "Gryffindor", year: null,

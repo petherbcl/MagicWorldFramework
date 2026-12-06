@@ -4,7 +4,9 @@ const { createMenu } = require("./menu");
 const { check, clone, metadata, observed, CoreError, publicId, isDatabaseUnavailable } = require("./validation");
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 
-function createCore({ repository, config, game, emit = () => {}, logger = console, clock = Date.now, databaseReady = () => true, menu: menuOptions = {} }) {
+// `persistence`: resources that save a player's state when they leave the game ({ owner, save(info) }, see persistLeave).
+function createCore({ repository, config, game, emit = () => {}, logger = console, clock = Date.now, databaseReady = () => true, menu: menuOptions = {},
+  persistence = [], timers = { setTimeout, clearTimeout } }) {
   const sessions = new Map(), accounts = new Map(), closingTasks = new Set();
   let closing = false, worldSequence = 0, checking = false, outageSince = null;
   const graceMs = config.outageGraceMs ?? 5 * 60 * 1000;
@@ -56,9 +58,31 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     ensure(s); check(user && user.allowlist === "approved", "ALLOWLIST_REQUIRED"); check(!ban, "ACCOUNT_BANNED");
     s.user = user; await refreshRoles(s); return user;
   }
+  // A player in game is leaving (disconnect, kick, ban, replaced session, resource stop): every persistence provider saves
+  // the player's current state. Called synchronously, while the native player handle is still valid (the snapshot is taken
+  // there), before any native cleanup or kick. The session is closed in the database only after the saves settle (bounded
+  // by leaveSaveTimeoutMs), so ms-core never reports a session as ended before its state is written. Never throws.
+  const leaveSaveTimeoutMs = config.leaveSaveTimeoutMs ?? 15000;
+  function bounded(promise) {
+    let timer;
+    const timeout = new Promise((resolve, reject) => {
+      timer = timers.setTimeout(() => reject(new CoreError("SAVE_TIMEOUT")), leaveSaveTimeoutMs); timer?.unref?.();
+    });
+    return Promise.race([promise, timeout]).finally(() => timers.clearTimeout(timer));
+  }
+  function persistLeave(s, reason) {
+    const info = { ...gameInfo(s), reason };
+    const failed = (owner, error) => logger.error(`[ms-core] state not saved on leave: ${owner}, character ${info.characterId} (${error?.code || error?.name || "UNKNOWN"})`);
+    return Promise.all(persistence.map(({ owner, save }) => {
+      let result;
+      try { result = save(clone(info)); } catch (error) { failed(owner, error); return false; }
+      return bounded(Promise.resolve(result)).then(saved => saved === true, error => { failed(owner, error); return false; });
+    }));
+  }
   function detach(s, reason, kickMessage) {
     if (sessions.get(s.playerId) !== s) return Promise.resolve();
     s.status = "closed"; s.newCredential = null;
+    const saving = s.game ? persistLeave(s, reason) : Promise.resolve([]);
     menu.end(s, "SESSION_ENDED");
     if (s.game) { event("ms:playerLeftGame", { ...gameInfo(s), reason }); s.game = null; }
     sessions.delete(s.playerId);
@@ -66,7 +90,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     clearEffects(s);
     try { game.cancel(s); } catch { logger.error("[ms-core] native cleanup failed"); }
     if (kickMessage) game.kick(s.player, kickMessage);
-    const task = s.persisting.then(async id => {
+    const task = saving.then(() => s.persisting).then(async id => {
       if (id !== null) {
         await repository.endSession(id, reason);
         event("ms:sessionEnded", { sessionId: id, userId: s.userId, reason });
@@ -119,7 +143,10 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
   function enter(s) {
     if (!current(s) || s.status !== "waitingForWorld") return;
     if (!s.loaded) return; // loadingFinished calls enter again.
-    game.release(s.player, s); s.status = "ready"; send(s);
+    game.release(s.player, s);
+    // Before anyone restores a character: the health rules must already hold when the stored health is applied.
+    game.applyHealthRules(s.player);
+    s.status = "ready"; send(s);
     event("ms:playerReady", { playerId: s.playerId, sessionId: s.sessionId, userId: s.userId });
   }
   function register(playerId, input) {
@@ -263,6 +290,25 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     if (before !== after) apply(s, after);
     return after;
   }
+  // Death and respawn (0.10.0). Only players in game count: the lobby and the quarantine keep the player invulnerable.
+  // Native events arrive through main.js; the session is re-checked here so a reused playerId never reports a stale death.
+  const HEALTH_MAX = 1e6;
+  const inGame = id => { const s = sessions.get(id); return s && current(s) && s.status === "ready" && s.game ? s : null; };
+  function died(playerId) {
+    const s = inGame(playerId); if (!s) return false;
+    event("ms:playerDied", gameInfo(s)); return true;
+  }
+  // The downed state ended: a respawn by the game's own rules (or the player got up from kneeling). Ignored while still dead.
+  function gotUp(playerId) {
+    const s = inGame(playerId); if (!s || game.isDead(s.player)) return false;
+    event("ms:playerRevived", { ...gameInfo(s), health: null, source: "game" }); return true;
+  }
+  function revive(playerId, health) {
+    const s = session(playerId); check(s.status === "ready" && s.game, "NOT_IN_GAME");
+    check(health === "max" || (Number.isFinite(health) && health >= 1 && health <= HEALTH_MAX), "INVALID_HEALTH");
+    if (!game.revive(s.player, health)) return false;
+    event("ms:playerRevived", { ...gameInfo(s), health, source: "revive" }); return true;
+  }
   const applyInvisible = (s, on) => game.setVisible(s.player, !on, s);
   const applyNoCollision = (s, on) => game.setCollision(s.player, !on);
   // Session ending: give back whatever other resources took (the player may already be gone natively, so never throw).
@@ -272,7 +318,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     try { if (e.noCollision.size) applyNoCollision(s, false); } catch { /* player already gone */ }
   }
   const api = Object.freeze({
-    version: "0.9.0",
+    version: "0.10.0",
     Menu: menu.api,
     Users: Object.freeze({
       get: id => sessions.has(id) ? clone(snapshot(sessions.get(id))) : null,
@@ -291,7 +337,8 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     Players: Object.freeze({
       enterGame: async (playerId, input) => {
         const s = session(playerId);
-        check(input && typeof input.characterId === "string" && /^[0-9]{1,19}$/.test(input.characterId) && input.sessionId === s.sessionId, "INVALID_GAME_ENTRY");
+        check(input && typeof input.characterId === "string" && /^[0-9]{1,19}$/.test(input.characterId) && input.sessionId === s.sessionId
+          && (input.dead === undefined || typeof input.dead === "boolean"), "INVALID_GAME_ENTRY");
         check(s.status === "ready", "INVALID_SESSION_STATE");
         if (s.game) { check(s.game.characterId === input.characterId, "ALREADY_IN_GAME"); return clone(gameInfo(s)); }
         await access(s); // fresh roles/allowlist/ban/key from the database before the player counts as in game
@@ -299,6 +346,10 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
         const roles = await repository.characterRoles(input.characterId); // the character's roles, fresh from the database
         ensure(s); check(s.status === "ready" && !s.game, "INVALID_SESSION_STATE");
         s.game = { characterId: input.characterId, roles, enteredAt: new Date(clock()).toISOString() };
+        // From here death and respawn are ms-core's. The rules again, in case the character's map travel reset them; a
+        // character saved dead comes back down without respawn (with respawn the fresh body is already a respawn).
+        game.applyHealthRules(s.player);
+        if (input.dead === true && config.respawn === false) game.kill(s.player);
         const info = gameInfo(s); event("ms:playerEnteredGame", info); menu.availability(s); return clone(info);
       },
       get: id => sessions.get(id)?.game ? clone(gameInfo(sessions.get(id))) : null,
@@ -310,6 +361,10 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
       isInvisible: id => (sessions.get(id)?.effects?.invisible.size || 0) > 0,
       hasNoCollision: id => (sessions.get(id)?.effects?.noCollision.size || 0) > 0,
       getAll: () => [...sessions.values()].filter(s => s.game).map(s => clone(gameInfo(s))),
+      // Death and respawn (0.10.0). `respawn` is the validated MS_RESPAWN_ENABLED.
+      respawn: config.respawn !== false,
+      isDead: id => { const s = inGame(id); return s ? game.isDead(s.player) : false; },
+      revive,
     }),
     Allowlist: Object.freeze({
       approve: async (id, source) => { const result = await repository.setAllowlist(publicId(id), "approved", await actor(source, "allowlist.manage")); await tick(); return clone(result); },
@@ -324,7 +379,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
       revoke: async (id, source) => repository.unban(publicId(id), await actor(source, "bans.manage")),
     }),
   });
-  return { api, admit, attach, register, credentialStored, loaded, tick,
+  return { api, admit, attach, register, credentialStored, loaded, tick, died, gotUp,
     guard(id) { const s = sessions.get(id); return () => Boolean(s && current(s)); },
     sync(id) { const s = session(id); send(s); menu.availability(s); },
     // Custom menu glue for main.js (plan TASK-05): raw requests from the client, already shape-checked there.

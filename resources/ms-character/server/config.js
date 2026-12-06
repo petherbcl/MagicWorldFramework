@@ -12,13 +12,6 @@ function readEnvFile(filename) {
     throw new Error("MS_CHARACTER_ENV_FILE_UNREADABLE");
   }
 }
-// Exactly "true" or "false"; anything else fails closed.
-function boolean(env, key, fallback) {
-  if (env[key] === undefined || env[key] === "") return fallback;
-  if (env[key] === "true") return true;
-  if (env[key] === "false") return false;
-  throw new Error(`Invalid ${key}`);
-}
 function integer(env, key, fallback, min, max) {
   if (env[key] === undefined || env[key] === "") return fallback;
   const value = Number(env[key]);
@@ -34,6 +27,7 @@ function point(env, key, fallback) {
     || nums.slice(0, 3).some(n => Math.abs(n) > 1e7) || Math.abs(nums[3]) > 360) throw new Error(`Invalid ${key}`);
   return { position: { x: nums[0], y: nums[1], z: nums[2] }, yaw: nums[3] };
 }
+const MOVED = Object.freeze({ MS_RESPAWN_ENABLED: "ms-core" });
 // Precedence: process env > ms-character/.env. There is no database setting here: ms-sql owns the connection.
 function loadConfig(env = process.env, options = {}) {
   const own = options.envFile !== undefined ? options.envFile : env === process.env ? path.resolve(__dirname, "../.env") : null;
@@ -44,9 +38,9 @@ function loadConfig(env = process.env, options = {}) {
     maxCreationsPerDay: integer(env, "MS_MAX_CREATIONS_PER_DAY", 5, 1, 100),
     // Soft-deleted characters older than this are purged for good (they stay recoverable until then).
     deletedRetentionDays: integer(env, "MS_DELETED_RETENTION_DAYS", 30, 1, 3650),
-    // true: a dead player respawns by the game's own rules (full health). false: nobody respawns on their own, the stored
-    // health is 0 and Characters.revive(playerId, health) decides the health they get up with.
-    respawn: boolean(env, "MS_RESPAWN_ENABLED", true),
+    // Settings that moved to another resource and are ignored here (main.js warns at startup). MS_RESPAWN_ENABLED belongs
+    // to ms-core since 0.10.0 / ms-character 0.9.0: death and respawn are ms-core's once the player is in game.
+    moved: Object.freeze(Object.keys(MOVED).filter(key => env[key] !== undefined && env[key] !== "").map(key => ({ key, to: MOVED[key] }))),
     // Also the interval of the health snapshot: health lives in the character state saved on this tick.
     saveIntervalMs: integer(env, "MS_SAVE_INTERVAL_SECONDS", 30, 5, 300) * 1000,
     // Each lobby gets its own private virtual world; ms-core quarantine uses 3000000000+.

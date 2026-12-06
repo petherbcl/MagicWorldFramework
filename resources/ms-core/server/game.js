@@ -5,8 +5,29 @@ const HOLD = "ms-core:authentication";
 
 // Native quarantine while a session is not ready: private world, invisible, held at the spawn.
 // Character restore (inventory, look, location) belongs to the character resource.
-function createGameAdapter(config) {
+// Death and respawn belong here (0.10.0): the health rules, reviving and the death of a player who logs in dead.
+function createGameAdapter(config, { logger = console } = {}) {
+  const nativeLogged = new Set();
+  // A native health call never stops the session flow; a failure is logged once per label.
+  function attempt(label, fn) {
+    try { return fn(); } catch (error) {
+      if (!nativeLogged.has(label)) { nativeLogged.add(label); logger.error(`[ms-core] ${label} failed: ${error?.message || error}`); }
+      return undefined;
+    }
+  }
   return {
+    // Health survives map travel, never recovers on its own, and the game respawns a dead player only with
+    // MS_RESPAWN_ENABLED (null = the game's own rule). Idempotent: applied at release and again on entering the game.
+    applyHealthRules(player) {
+      attempt("setKeepHealthOnTravel", () => player.setKeepHealthOnTravel(true));
+      attempt("setHealthRecovery", () => player.setHealthRecovery(false));
+      attempt("setAutoRespawn", () => player.setAutoRespawn(config.respawn ? null : false));
+    },
+    isDead(player) { return attempt("isDead", () => player.isDead()) === true; },
+    // Stands up a dead player with an explicit health ("max" or a number). True only when the native call did.
+    revive(player, health) { return attempt("revive", () => player.revive({ health })) === true; },
+    // A character saved dead logs in with a fresh body: without respawn it goes back down.
+    kill(player) { attempt("setHealth", () => player.setHealth(0)); },
     restrict(player, session) {
       if (!session.previous) session.previous = {
         visible: player.isVisible(), invulnerable: player.isInvulnerable(),

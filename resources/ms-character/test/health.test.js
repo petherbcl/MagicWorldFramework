@@ -22,34 +22,32 @@ function nativePlayer(extra = {}) {
 async function restore(game, player, state) {
   const done = game.apply(player, { house: "Ravenclaw", state: { inventory: [], look: null, location: null, ...state } }, () => true, 1);
   await new Promise(resolve => setImmediate(resolve));
-  game.complete(1, "teleport", 42, 0); await done;
+  game.complete(1, "teleport", 42, 0); return done;
 }
+const RULES = ["keep", "recovery", "autoRespawn", "revive"];
 
-test("MS_RESPAWN_ENABLED: default true, exact booleans, anything else fails closed", () => {
-  assert.equal(configOf({}).respawn, true);
-  assert.equal(configOf({ MS_RESPAWN_ENABLED: "false" }).respawn, false);
-  assert.equal(configOf({ MS_RESPAWN_ENABLED: "true" }).respawn, true);
-  for (const bad of ["1", "yes", "False", "banana"]) assert.throws(() => configOf({ MS_RESPAWN_ENABLED: bad }), /Invalid MS_RESPAWN_ENABLED/);
+test("MS_RESPAWN_ENABLED moved to ms-core: no longer a setting here, only reported so main.js can warn", () => {
+  assert.equal("respawn" in configOf({}), false);
+  assert.deepEqual(configOf({}).moved, []);
+  assert.deepEqual(configOf({ MS_RESPAWN_ENABLED: "false" }).moved, [{ key: "MS_RESPAWN_ENABLED", to: "ms-core" }]);
+  assert.doesNotThrow(() => configOf({ MS_RESPAWN_ENABLED: "banana" }), "an ignored value never stops the start");
 });
-test("restore turns natural recovery off, keeps health over travel and applies the stored health", async () => {
+test("restore applies the stored health and leaves the health rules and respawn to ms-core", async () => {
   const game = createGameAdapter(configOf({}), { vitals: () => null }), { player, calls } = nativePlayer();
-  await restore(game, player, { health: 37 });
-  assert.deepEqual(calls.filter(c => ["keep", "recovery"].includes(c[0])), [["keep", true], ["recovery", false]]);
-  assert.deepEqual(calls.find(c => c[0] === "autoRespawn"), ["autoRespawn", null]);
+  assert.deepEqual(await restore(game, player, { health: 37 }), { dead: false });
   assert.deepEqual(calls.find(c => c[0] === "health"), ["health", 37]);
+  assert.equal(calls.some(c => RULES.includes(c[0])), false);
+  assert.equal("revive" in game, false);
 });
-test("a new character (no stored health) keeps the fresh body's health; recovery is still off", async () => {
+test("a new character (no stored health) keeps the fresh body's health", async () => {
   const game = createGameAdapter(configOf({}), { vitals: () => null }), { player, calls } = nativePlayer();
-  await restore(game, player, {});
+  assert.deepEqual(await restore(game, player, {}), { dead: false });
   assert.equal(calls.some(c => c[0] === "health"), false);
-  assert.ok(calls.some(c => c[0] === "recovery" && c[1] === false));
 });
-test("without respawn: auto respawn off and a stored 0 is applied; with respawn a stored 0 is ignored", async () => {
-  let r = nativePlayer(); await restore(createGameAdapter(configOf({ MS_RESPAWN_ENABLED: "false" }), { vitals: () => null }), r.player, { health: 0 });
-  assert.deepEqual(r.calls.find(c => c[0] === "autoRespawn"), ["autoRespawn", false]);
-  assert.deepEqual(r.calls.find(c => c[0] === "health"), ["health", 0]);
-  r = nativePlayer(); await restore(createGameAdapter(configOf({}), { vitals: () => null }), r.player, { health: 0 });
-  assert.equal(r.calls.some(c => c[0] === "health"), false);
+test("a character saved dead is never killed here: apply reports it for ms-core to decide", async () => {
+  const { player, calls } = nativePlayer();
+  assert.deepEqual(await restore(createGameAdapter(configOf({}), { vitals: () => null }), player, { health: 0 }), { dead: true });
+  assert.equal(calls.some(c => c[0] === "health"), false);
 });
 test("capture reads Pvp vitals, keeps the previous value without a report and rejects junk", () => {
   let report = { hp: 55.456, max: 200 };
@@ -59,10 +57,9 @@ test("capture reads Pvp vitals, keeps the previous value without a report and re
   assert.equal(game.capture(player, {}).health, null);
   for (const hp of [NaN, -5, 1e9, "9"]) { report = { hp }; assert.equal(game.capture(player, { health: 12 }).health, 12); }
 });
-test("a dead player is saved as 0 without respawn and as null with respawn", () => {
+test("a dead player is always saved as 0, whatever ms-core's respawn setting", () => {
   const { player } = nativePlayer(); player.dead = true;
-  assert.equal(createGameAdapter(configOf({ MS_RESPAWN_ENABLED: "false" }), { vitals: () => ({ hp: 90 }) }).capture(player, { health: 90 }).health, 0);
-  assert.equal(createGameAdapter(configOf({}), { vitals: () => ({ hp: 90 }) }).capture(player, { health: 90 }).health, null);
+  assert.equal(createGameAdapter(configOf({}), { vitals: () => ({ hp: 90 }) }).capture(player, { health: 90 }).health, 0);
 });
 test("a stale report cannot overwrite a restored health until it matches or the wait ends", async () => {
   let t = 1000, report = { hp: 200 };
@@ -75,15 +72,19 @@ test("a stale report cannot overwrite a restored health until it matches or the 
   await restore(second, other, { health: 30 });
   t += 10001; assert.equal(second.capture(other, { health: 30 }).health, 200, "the wait is bounded");
 });
-test("revive calls the native revive with the given health and ignores stale vitals", () => {
-  const game = createGameAdapter(configOf({ MS_RESPAWN_ENABLED: "false" }), { vitals: () => ({ hp: 0 }) }), { player, calls } = nativePlayer();
-  assert.equal(game.revive(player, 50), false); player.dead = true;
-  assert.equal(game.revive(player, 50), true); player.dead = false;
-  assert.deepEqual(calls.filter(c => c[0] === "revive"), [["revive", { health: 50 }], ["revive", { health: 50 }]]);
+test("after ms-core revives, stale vitals never overwrite the revived health", () => {
+  let report = { hp: 0 };
+  const game = createGameAdapter(configOf({}), { vitals: () => report }), { player, calls } = nativePlayer();
+  game.revived(player, 50);
   assert.equal(game.capture(player, { health: 0 }).health, 0, "stale 0 report keeps the stored value");
+  report = { hp: 50 }; assert.equal(game.capture(player, { health: 0 }).health, 50);
+  game.revived(player, null); report = { hp: 0 };
+  assert.equal(game.capture(player, { health: 50 }).health, 50, "a game respawn waits for a live report");
+  report = { hp: 200 }; assert.equal(game.capture(player, { health: 50 }).health, 200);
+  assert.equal(calls.some(c => c[0] === "revive"), false, "the native revive is ms-core's");
 });
 test("a native health call that throws never stops the restore", async () => {
-  const game = createGameAdapter(configOf({}), { vitals: () => null }), { player } = nativePlayer({ setHealthRecovery() { throw new Error("boom"); } });
+  const game = createGameAdapter(configOf({}), { vitals: () => null }), { player } = nativePlayer({ setHealth() { throw new Error("boom"); } });
   const logged = console.error; console.error = () => {};
   try { await restore(game, player, { health: 10 }); } finally { console.error = logged; }
 });
