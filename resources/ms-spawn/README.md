@@ -5,7 +5,7 @@ Escolha do local de aparição do MagicSchoolRP (versão 0.5.3). Depois de o jog
 - **Sem base de dados.** Não usa o ms-sql, não importa `pg`/`mysql2` e não tem variáveis de base de dados. A última posição vem do ms-character (`ms_characters`).
 - **O servidor manda.** O cliente só envia o `id` do local. As coordenadas vêm sempre da configuração (ou da última posição guardada) e nunca de um payload do cliente.
 - **Opcional.** Dependências: `ms-core` e `ms-character`. O ms-character não depende do ms-spawn: se este estiver parado, a falhar ou com configuração inválida, o ms-character entra como na 0.5.0.
-- Documentos: plano [docs/architecture-plan-ms-spawn.md](../../docs/architecture-plan-ms-spawn.md), tickets [docs/tickets-ms-spawn.md](../../docs/tickets-ms-spawn.md), design [docs/design/handoff-ms-spawn.md](../../docs/design/handoff-ms-spawn.md), **verificações em jogo por fazer** [docs/ms-spawn-runtime-findings.md](../../docs/ms-spawn-runtime-findings.md).
+- Documentos: plano [docs/architecture-plan-ms-spawn.md](../../docs/architecture-plan-ms-spawn.md), tickets [docs/_arquivo/tickets-ms-spawn.md](../../docs/_arquivo/tickets-ms-spawn.md), design [docs/design/handoff-ms-spawn.md](../../docs/design/handoff-ms-spawn.md), **verificações em jogo por fazer** [docs/ms-spawn-runtime-findings.md](../../docs/ms-spawn-runtime-findings.md).
 
 ## Fluxo
 
