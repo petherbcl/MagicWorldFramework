@@ -1,0 +1,211 @@
+/* Grid, slot, equipment grid and weight meter (STORY-07.03). Translated from docs/design/mockups/inventory.css (GRID + SLOT, EQUIPMENT
+   COLUMN, WEIGHT BAR); the panel, header, stage and footer rules belong to STORY-07.02. Consumes the --inv-* tokens of
+   styles/design-tokens.css. Only opacity and transform animate; glows fade by the opacity of a pseudo-element, never by box-shadow.
+   Motion attribution (transitions.dev recipes 12 and 14, capped, blur lane dropped) is kept from the mockup. */
+
+/* ---- Grid ------------------------------------------------------------------------------------------------------------------------ */
+.inv-grid {
+  position: relative;
+  display: grid; grid-template-columns: repeat(var(--inv-cols), minmax(var(--inv-slot-min), 1fr)); gap: var(--inv-gap);
+}
+/* role="row" wrapper. Default: no box (ARIA switch "contents", components/gridMarkup.js). */
+.inv-row { display: contents; }
+/* Fallback of handoff point 10 (variant "row-element"): the row is a real box that spans every column on the parent's tracks and
+   gaps (subgrid), so the cells land exactly where they land with `display: contents`. */
+.inv-row--element { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+
+/* ---- Slot ------------------------------------------------------------------------------------------------------------------------ */
+.inv-slot {
+  --ring: var(--inv-slot-inner); --ring-style: solid; --ring-inset: 3px; --ring-w: 1px;
+  position: relative; aspect-ratio: 1; min-width: 0;
+  display: grid; place-items: center;
+  background: var(--inv-slot-bg);
+  border: 1px solid var(--inv-slot-border); border-radius: var(--inv-slot-radius);
+  cursor: grab; user-select: none; -webkit-user-drag: none; touch-action: none;
+  transition: border-color var(--duration-fast) var(--ease-smooth);
+}
+.inv-slot[data-empty] { background: var(--inv-slot-bg-empty); cursor: default; }
+.inv-slot::before { /* engraved inner frame; becomes the STATE RING (solid / dashed) */
+  content: ""; position: absolute; inset: var(--ring-inset); pointer-events: none; border-radius: 1px;
+  border: var(--ring-w) var(--ring-style) var(--ring);
+}
+.inv-slot::after { /* static gold glow, opacity-faded */
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  box-shadow: var(--shadow-glow); opacity: 0; transition: opacity var(--duration-fast) var(--ease-smooth);
+}
+.inv-slot__icon {
+  width: var(--inv-icon-size); height: var(--inv-icon-size); object-fit: contain; pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-smooth);
+}
+.inv-slot__qty {
+  position: absolute; right: 3px; bottom: 7px; min-width: 1.25rem; padding: 0.0625rem 0.3125rem;
+  font: var(--font-weight-bold) var(--inv-qty-size) / 1.15 var(--font-family-display); font-variant-numeric: tabular-nums; text-align: center;
+  color: var(--color-text-primary); background: var(--inv-qty-chip); border-radius: 2px; pointer-events: none;
+}
+.inv-slot__mark { /* unique / has metadata: tiny wax seal, top-left */
+  position: absolute; left: 4px; top: 4px; width: var(--inv-mark-size); height: var(--inv-mark-size); color: var(--inv-unique); pointer-events: none;
+}
+.inv-slot__mark svg { width: 100%; height: 100%; display: block; }
+.inv-slot__badge { /* top-right: pending spinner / refused no-entry / in use hourglass / equipped check */
+  position: absolute; right: 3px; top: 3px; width: 1.125rem; height: 1.125rem; display: none; place-items: center;
+  border-radius: var(--radius-full); background: var(--inv-qty-chip); pointer-events: none;
+}
+.inv-slot__badge svg { width: 0.875rem; height: 0.875rem; }
+.inv-slot__drop { /* centre outcome glyph while hovering as a drop target: move / merge / swap / no-entry */
+  position: absolute; inset: 0; display: none; place-items: center; pointer-events: none;
+}
+.inv-slot__drop span { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--radius-full); background: var(--inv-qty-chip); }
+.inv-slot__drop svg { width: 1.25rem; height: 1.25rem; }
+
+/* Durability: bottom bar, hatch per level (colour never alone), dotted when broken */
+.inv-slot__dur {
+  --d: 1; position: absolute; left: 6px; right: 6px; bottom: 3px; height: var(--inv-dur-h); overflow: hidden;
+  background: var(--inv-dur-track); border-radius: 1px; pointer-events: none;
+}
+.inv-slot__dur i { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(var(--d)); background-color: var(--inv-dur-ok); }
+.inv-slot__dur[data-level="worn"] i { background-color: var(--inv-dur-worn); background-image: var(--hud-health-hatch-low); }
+.inv-slot__dur[data-level="low"] i { background-color: var(--inv-dur-low); background-image: var(--hud-health-hatch-critical); }
+.inv-slot__dur[data-level="broken"] { background: transparent; border: 1px dotted var(--color-text-muted); }
+.inv-slot__dur[data-level="broken"] i { display: none; }
+.inv-slot__dur ~ .inv-slot__qty { bottom: calc(7px + var(--inv-dur-h)); }
+.inv-slot__crack { position: absolute; inset: 18%; display: none; pointer-events: none; color: var(--color-text-primary); }
+.inv-slot__crack svg { width: 100%; height: 100%; }
+
+/* ---- States ---------------------------------------------------------------------------------------------------------------------- */
+/* Hover (occupied): gold border + glow. No lift in the grid (dense, and the slot is also a drop target). */
+.inv-slot:not([data-empty]):hover, .inv-slot.is-hover { border-color: var(--inv-hover); }
+.inv-slot:not([data-empty]):hover::after, .inv-slot.is-hover::after { opacity: 0.6; }
+/* Active (pressed, before the drag threshold) */
+.inv-slot:not([data-empty]):active, .inv-slot.is-active { transform: scale(var(--press-scale)); }
+/* Focus (keyboard, roving tabindex): cream ring 2 px, an outline (not a box-shadow) so the grid's overflow never clips it */
+.inv-slot:focus { outline: none; }
+.inv-slot:focus-visible, .inv-slot.is-focus { outline: 2px solid var(--color-focus); outline-offset: 2px; z-index: 1; }
+
+/* Dragging: the ORIGIN keeps its place, faded, dashed brass ring */
+.inv-slot.is-dragging .inv-slot__icon { opacity: var(--inv-drag-origin-opacity); }
+.inv-slot.is-dragging { --ring: var(--color-brass); --ring-style: dashed; cursor: grabbing; }
+.inv-slot.is-dragging .inv-slot__qty, .inv-slot.is-dragging .inv-slot__mark { opacity: 0.5; }
+
+/* Valid drop target: gold-bright solid 2px ring + outcome glyph */
+.inv-slot.is-target-ok { --ring: var(--inv-target-ok); --ring-w: 2px; --ring-inset: 1px; border-color: var(--inv-target-ok); }
+.inv-slot.is-target-ok::after { opacity: 0.8; }
+.inv-slot.is-target-ok .inv-slot__drop { display: grid; color: var(--inv-target-ok); }
+/* Invalid drop target: ember DASHED 2px ring + no-entry glyph; cursor not-allowed */
+.inv-slot.is-target-bad { --ring: var(--inv-target-bad); --ring-w: 2px; --ring-inset: 1px; --ring-style: dashed; cursor: not-allowed; }
+.inv-slot.is-target-bad .inv-slot__drop { display: grid; color: var(--inv-target-bad); }
+.inv-slot.is-target-bad .inv-slot__icon { opacity: 0.6; }
+
+/* Pending (waiting for the server): mist DASHED ring + spinner badge */
+.inv-slot.is-pending { --ring: var(--inv-pending); --ring-w: 2px; --ring-inset: 1px; --ring-style: dashed; cursor: progress; }
+.inv-slot.is-pending .inv-slot__icon { opacity: var(--inv-pending-icon-opacity); }
+.inv-slot.is-pending .inv-slot__badge { display: grid; color: var(--color-accent-primary); }
+.inv-slot.is-pending .inv-slot__badge svg { animation: inv-spin 0.9s linear infinite; }
+.inv-slot.is-pending:hover::after { opacity: 0; }
+
+/* Refused: ember SOLID ring + no-entry badge for --inv-refused-hold-ms, plus one 200ms shake (recipe 12, capped) */
+.inv-slot.is-refused { --ring: var(--inv-refused); --ring-w: 2px; --ring-inset: 1px; border-color: var(--inv-refused); }
+.inv-slot.is-refused .inv-slot__badge { display: grid; color: var(--inv-refused); }
+.inv-slot.is-shaking { animation: inv-shake calc(var(--inv-shake-leg) * 4) linear; }
+@keyframes inv-shake {
+  0%   { transform: translateX(0); animation-timing-function: var(--ease-smooth-out); }
+  25%  { transform: translateX(var(--inv-shake-distance)); animation-timing-function: var(--ease-smooth-out); }
+  50%  { transform: translateX(calc(var(--inv-shake-distance) * -1)); animation-timing-function: var(--ease-smooth-out); }
+  75%  { transform: translateX(var(--inv-shake-overshoot)); animation-timing-function: var(--ease-smooth-out); }
+  100% { transform: translateX(0); }
+}
+@keyframes inv-spin { to { transform: rotate(360deg); } }
+@keyframes inv-shimmer { to { transform: translateX(100%); } }
+
+/* Broken (durability 0): faded icon + crack overlay + dotted durability track */
+.inv-slot.is-broken .inv-slot__icon { opacity: var(--inv-broken-icon-opacity); }
+.inv-slot.is-broken .inv-slot__crack { display: block; }
+
+/* Equipped (equipment slot holding a piece): arcane ring + check badge */
+.inv-slot.is-equipped { --ring: var(--inv-equipped); --ring-w: 2px; --ring-inset: 1px; }
+.inv-slot.is-equipped .inv-slot__badge { display: grid; color: var(--inv-equipped); }
+
+/* In use (server-timed use running): gold SOLID 2px ring + hourglass badge. NOT locked: moving it cancels the use. */
+.inv-slot.is-using { --ring: var(--inv-using); --ring-w: 2px; --ring-inset: 1px; }
+.inv-slot.is-using .inv-slot__badge { display: grid; color: var(--inv-using); }
+
+/* Keyboard "carrying" (Space picked the stack up): cream DASHED outline around the source */
+.inv-slot.is-carrying { outline: 2px dashed var(--inv-carry); outline-offset: 2px; }
+.inv-slot.is-carrying .inv-slot__icon { opacity: var(--inv-drag-origin-opacity); }
+
+/* Disabled / read-only (no connection, closed, being searched): dotted brass ring, faded icon, not-allowed. Tooltip and focus still work. */
+[role="grid"][aria-disabled="true"] .inv-slot { --ring: rgba(133, 113, 80, 0.7); --ring-style: dotted; cursor: not-allowed; }
+[role="grid"][aria-disabled="true"] .inv-slot .inv-slot__icon { opacity: var(--inv-locked-icon-opacity); }
+[role="grid"][aria-disabled="true"] .inv-slot:hover { border-color: var(--inv-slot-border); }
+[role="grid"][aria-disabled="true"] .inv-slot:hover::after { opacity: 0; }
+[role="grid"][aria-disabled="true"] .inv-slot:active { transform: none; }
+
+/* Loading (first open): wells only + ONE shimmer band over the whole grid (never 100 per-slot shimmers) */
+.inv-grid.is-loading, .inv-equip__grid.is-loading { overflow: hidden; }
+.inv-grid.is-loading .inv-slot, .inv-equip__grid.is-loading .inv-slot { background: var(--inv-slot-bg-empty); cursor: progress; }
+.inv-grid.is-loading::after, .inv-equip__grid.is-loading::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(232, 207, 150, 0.09), transparent);
+  animation: inv-shimmer 1.4s var(--ease-smooth) infinite;
+}
+
+/* ---- Drag ghost (STORY-07.04): follows the pointer through the individual `translate` written by lib/dnd.js ------------------- */
+.inv-ghost {
+  position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none;
+  width: var(--ghost, 5rem); aspect-ratio: 1;
+  display: grid; place-items: center;
+  background: var(--inv-slot-bg); border: 1px solid var(--inv-target-ok); border-radius: var(--inv-slot-radius);
+  box-shadow: var(--shadow-lg), var(--shadow-glow); opacity: 0.94;
+}
+.inv-ghost .inv-slot__qty { bottom: 4px; }
+.inv-ghost__tag { /* "Dividir" while Shift is held */
+  position: absolute; left: 50%; top: calc(100% + 4px); translate: -50% 0; white-space: nowrap;
+  padding: 0.0625rem var(--space-2); font: var(--font-weight-semibold) var(--font-size-xs) / 1.5 var(--font-family-display);
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-text-on-accent); background: var(--color-accent-primary); border-radius: 2px;
+}
+html.inv-dragging { user-select: none; cursor: grabbing; }
+html.inv-dragging .inv-slot { cursor: grabbing; }
+html.inv-dragging .inv-slot.is-target-bad { cursor: not-allowed; }
+
+/* ---- Equipment grid (2 x 3) --------------------------------------------------------------------------------------------------- */
+.inv-equip__grid { position: relative; display: grid; grid-template-columns: repeat(2, var(--inv-equip-slot)); justify-content: center; gap: var(--space-3) var(--space-2); align-content: start; }
+.inv-eslot { display: grid; justify-items: center; gap: var(--space-1); margin: 0; }
+.inv-eslot .inv-slot { width: var(--inv-equip-slot); }
+.inv-eslot__label { font-size: 0.8125rem; line-height: 1.2; color: var(--color-text-secondary); text-align: center; }
+.inv-eslot .inv-slot__ghost { width: 58%; height: 58%; color: var(--color-text-muted); opacity: 0.55; pointer-events: none; } /* empty silhouette */
+
+/* ---- Weight meter + limit message --------------------------------------------------------------------------------------------- */
+.inv-weight { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--inv-panel-hairline); }
+.inv-weight__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.inv-weight__label { display: inline-flex; align-items: center; gap: var(--space-2); }
+.inv-weight__label svg { width: 1rem; height: 1rem; color: var(--color-accent-primary); }
+.inv-weight__value { font: var(--font-weight-semibold) var(--font-size-md) / 1 var(--font-family-display); font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+.inv-weight__state { margin-left: var(--space-2); font: var(--font-weight-semibold) var(--font-size-xs) / 1 var(--font-family-display); letter-spacing: 0.16em; text-transform: uppercase; }
+.inv-weight__track { position: relative; height: var(--inv-weight-h); overflow: hidden; background: var(--inv-weight-track); border: 1px solid var(--color-brass); border-radius: var(--radius-sm); }
+.inv-weight__fill { --w: 0; position: absolute; inset: 0; transform-origin: left center; transform: scaleX(var(--w)); background-color: var(--inv-weight-ok); transition: transform var(--duration-fast) var(--ease-smooth-out); }
+.inv-weight__tick { position: absolute; top: 0; bottom: 0; left: 90%; width: 1px; background: var(--inv-weight-tick); }
+.inv-weight[data-state="near"] .inv-weight__fill { background-color: var(--inv-weight-near); background-image: var(--inv-weight-hatch-near); }
+.inv-weight[data-state="near"] .inv-weight__state { color: var(--color-warning); }
+.inv-weight[data-state="full"] .inv-weight__fill { background-color: var(--inv-weight-full); background-image: var(--inv-weight-hatch-full); }
+.inv-weight[data-state="full"] .inv-weight__state { color: var(--color-danger); }
+.inv-weight[data-state="full"] .inv-weight__track { border-color: var(--color-danger); }
+.inv-weight[data-state="ok"] .inv-weight__state { display: none; }
+.inv-weight--unlimited .inv-weight__track { display: none; } /* ground: no weight limit, text only */
+.inv-weight.is-loading .inv-weight__value { color: transparent; }
+
+/* Skeleton block (one shimmer per block, loading state of the meter) */
+.inv-weight__skel { position: relative; display: inline-block; overflow: hidden; height: 1.1rem; background: #101B24; border-radius: var(--radius-sm); }
+.inv-weight__skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(232, 207, 150, 0.09), transparent); animation: inv-shimmer 1.4s var(--ease-smooth) infinite; }
+
+/* Limit message ("Perto do limite", "Peso máximo atingido"): short, under the bar. Text beside an icon, colour never alone. */
+.inv-limit { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; font-size: var(--font-size-sm); line-height: 1.35; color: var(--color-text-primary); }
+.inv-limit svg { width: 1rem; height: 1rem; flex: none; margin-top: 0.1rem; color: var(--color-warning); }
+.inv-limit--full svg, .inv-limit--full strong { color: var(--color-danger); }
+.inv-limit strong { color: var(--color-warning); }
+.inv-limit:empty { display: none; }
+
+/* ---- Reduced motion (the token file already zeroes durations globally) ------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .inv-grid.is-loading::after, .inv-equip__grid.is-loading::after, .inv-weight__skel::after { animation: none; transform: none; opacity: 0.5; }
+  .inv-slot.is-shaking { animation: none; } /* the refused ring + badge + notice carry the message */
+  .inv-slot.is-pending .inv-slot__badge svg { animation: none; } /* static spinner arc: the dashed ring still says "pending" */
+}

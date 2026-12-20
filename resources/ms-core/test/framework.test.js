@@ -77,6 +77,14 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
     assert.ok((await sql.query("SELECT ended_at FROM ms_sessions WHERE id=?", [first.sessionId]))[0].ended_at);
   });
 
+  test("a reconnected player id above 32 bits opens and closes a session", async t => {
+    const f = await fixture(t), account = await f.register(12884901891);
+    const row = (await sql.query("SELECT player_id FROM ms_sessions WHERE id=?", [account.sessionId]))[0];
+    assert.equal(Number(row.player_id), 3);
+    await f.core.disconnect(12884901891);
+    assert.ok((await sql.query("SELECT ended_at FROM ms_sessions WHERE id=?", [account.sessionId]))[0].ended_at);
+  });
+
   test("numeric session, ban and audit IDs preserve BIGINT precision", async t => {
     const f = await fixture(t);
     for (const table of ["ms_sessions", "ms_bans", "ms_audit_log"]) await db.setNextId(table, "9007199254740993");
@@ -596,6 +604,27 @@ for (const target of DIALECTS) describe(target.name, { skip: target.skip }, () =
     assert.equal(await f.core.api.Users.hasPermission(1, "roles.manage"), true);
     await f.repository.setRole("42", "admin", false, "console:test");
     assert.equal(await f.core.api.Users.hasPermission(1, "roles.manage"), false);
+  });
+  test("default config: moderator has inventory.search but not inventory.admin, admin keeps the wildcard (ms-inventory)", () => {
+    const { rolePermissions } = config;
+    assert.ok(rolePermissions.moderator.includes("inventory.search"));
+    assert.ok(!rolePermissions.moderator.includes("inventory.admin"));
+    assert.ok(!rolePermissions.moderator.includes("*"));
+    assert.deepEqual(rolePermissions.admin, ["*"]);
+    assert.ok(!rolePermissions.player.includes("inventory.search"));
+  });
+  test("hasPermission: moderator gets inventory.search only, admin gets inventory.search and inventory.admin", async t => {
+    const f = await fixture(t), account = await f.ready();
+    await f.repository.setRole("42", "moderator", true, "console:test");
+    await f.core.api.Players.enterGame(1, { sessionId: account.sessionId, characterId: "42" });
+    assert.equal(await f.core.api.Users.hasPermission(1, "inventory.search"), true);
+    assert.equal(await f.core.api.Users.hasPermission(1, "inventory.admin"), false);
+    await f.repository.setRole("42", "moderator", false, "console:test");
+    await f.repository.setRole("42", "admin", true, "console:test");
+    assert.equal(await f.core.api.Users.hasPermission(1, "inventory.search"), true);
+    assert.equal(await f.core.api.Users.hasPermission(1, "inventory.admin"), true);
+    await f.repository.setRole("42", "admin", false, "console:test");
+    assert.equal(await f.core.api.Users.hasPermission(1, "inventory.search"), false);
   });
   test("allowlist revocation and bans remove online access", async t => {
     const f = await fixture(t), account = await f.ready();

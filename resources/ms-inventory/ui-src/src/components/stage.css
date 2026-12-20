@@ -1,0 +1,220 @@
+/* Stage, panels, footer, banner and buttons of the inventory page (STORY-07.02). Plain CSS on the design tokens, translated from
+   docs/design/mockups/inventory.css (stage, panel, header, closed block, banner, footer, close button) and the button / key cap / spinner
+   of mockups/components.css, with the names prefixed `inv-` so they cannot collide with the grid styles of STORY-07.03.
+
+   Motion: only opacity and transform ANIMATE (keyframes). The small controls keep the 150 ms colour transitions of the design system.
+   box-shadow, outline, width/height and filter are never transitioned. No blur, no backdrop-filter.
+   Motion attribution: the stage entry (07-panel-reveal + 18-texts-reveal) and the banner (22-toast) are adapted from transitions.dev
+   recipes (blur lane dropped for software CEF, every duration <= 200 ms). Keep this credit in any code derived from them. */
+
+/* --------------------------------------------------------------------------
+   STAGE (full page) + three-column layout
+   -------------------------------------------------------------------------- */
+.inv-stage {
+  position: fixed; inset: 0; z-index: 1; overflow: hidden;
+  display: grid; place-items: center;
+  background: var(--inv-scrim); /* decorative: every text sits on an opaque panel */
+  animation: inv-stage-fade var(--inv-enter) var(--ease-smooth-out) backwards;
+}
+.inv-stage.is-closing { animation: inv-stage-fade-out var(--inv-exit) var(--ease-smooth-in) forwards; }
+.inv-layout {
+  display: grid;
+  grid-template-columns: var(--inv-equip-w) var(--inv-panel-w) var(--inv-panel-w);
+  grid-template-rows: auto minmax(0, 1fr) minmax(var(--inv-footer-h), auto); /* the footer grows a little while the use strip shows */
+  column-gap: var(--inv-stage-gap); row-gap: 0; /* vertical spacing by margins, so an empty banner row costs nothing */
+  height: var(--inv-stage-h); max-width: calc(100vw - 2 * var(--space-6));
+}
+.inv-banner-wrap { grid-column: 1 / -1; grid-row: 1; }
+.inv-banner-wrap > .inv-banner { margin-bottom: var(--space-3); }
+.inv-layout > .inv-col {
+  grid-row: 2; min-height: 0;
+  animation: inv-stage-rise var(--inv-enter) var(--ease-smooth-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--inv-stagger));
+}
+.inv-layout > .inv-footer { grid-column: 1 / -1; grid-row: 3; margin-top: var(--space-3); }
+.inv-layout.no-enter > .inv-col { animation: none; } /* the entry plays once per open, never again */
+@keyframes inv-stage-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes inv-stage-fade-out { to { opacity: 0; } }
+@keyframes inv-stage-rise { from { opacity: 0; transform: translateY(var(--inv-rise)); } to { opacity: 1; transform: none; } }
+@keyframes inv-stage-spin { to { transform: rotate(360deg); } }
+
+/* --------------------------------------------------------------------------
+   PANEL (equipment / player / secondary)
+   -------------------------------------------------------------------------- */
+.inv-panel {
+  position: relative; min-height: 0; height: 100%;
+  display: grid; grid-template-rows: var(--inv-header-h) minmax(0, 1fr) auto;
+  padding: var(--inv-panel-pad) var(--inv-panel-pad) var(--space-4);
+  background: var(--inv-panel-bg); border: 1px solid var(--inv-panel-border); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+.inv-panel::before { /* inner filigree, decorative */
+  content: ""; position: absolute; inset: 4px; pointer-events: none;
+  border: 1px solid var(--inv-panel-hairline); border-radius: 2px;
+}
+.inv-panel > * { position: relative; }
+.inv-head {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-3);
+  padding: 0 0 var(--space-3) var(--space-10);
+}
+.inv-head::after { /* brass rule with gold centre */
+  content: ""; position: absolute; left: 0; right: 0; bottom: var(--space-2); height: 1px;
+  background: linear-gradient(90deg, var(--color-brass), var(--color-accent-primary) 30%, var(--color-brass)); opacity: 0.8;
+}
+.inv-head__icon { /* type icon in a small engraved roundel */
+  position: absolute; left: 0; top: 0.1rem; width: 2.25rem; height: 2.25rem; display: grid; place-items: center;
+  border: 1px solid var(--color-brass); border-radius: var(--radius-full);
+  background: radial-gradient(circle at 50% 35%, #1A2A37, #0B141C 75%); color: var(--color-accent-primary);
+}
+.inv-head__icon svg { width: 1.25rem; height: 1.25rem; }
+.inv-eyebrow {
+  margin: 0; font: var(--font-weight-semibold) var(--font-size-xs) / 1 var(--font-family-display);
+  letter-spacing: 0.22em; text-transform: uppercase; color: var(--color-text-muted);
+}
+.inv-title {
+  margin: var(--space-1) 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--font-weight-semibold) var(--font-size-xl) / 1.2 var(--font-family-display);
+  letter-spacing: 0.05em; color: var(--color-text-accent);
+}
+.inv-sub { margin: 0.125rem 0 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-count { font-variant-numeric: tabular-nums; }
+.inv-head__side { display: flex; align-items: center; gap: var(--space-2); }
+.inv-head__side .inv-btn { min-height: 2.25rem; padding: 0 var(--space-3); font-size: var(--font-size-sm); }
+
+/* Galleon count: coin icon + number + the WORD, never colour alone */
+.inv-coins { display: grid; justify-items: end; gap: 0.125rem; margin: 0; }
+.inv-coins__value { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--font-weight-bold) var(--font-size-xl) / 1 var(--font-family-display); font-variant-numeric: tabular-nums; color: var(--color-accent-primary); }
+.inv-coins__value svg { width: 1.25rem; height: 1.25rem; }
+.inv-coins__label { font: var(--font-weight-semibold) var(--font-size-xs) / 1 var(--font-family-display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-text-muted); }
+
+/* Scroll body: vertical only, never horizontal */
+.inv-body {
+  min-height: 0; overflow-y: auto; overflow-x: hidden;
+  padding: var(--space-1) var(--space-2) var(--space-2) var(--space-1); margin: 0 calc(var(--space-2) * -1) 0 calc(var(--space-1) * -1);
+  scrollbar-width: thin; scrollbar-color: var(--color-brass) transparent;
+}
+.inv-equip .inv-head { padding-left: 0; }
+.inv-equip__note { margin: var(--space-3) 0 0; font-size: var(--font-size-sm); line-height: 1.35; color: var(--color-text-muted); text-align: center; }
+/* Hood toggle (STORY-07.12): a secondary button as wide as the narrow column, its labels may wrap. */
+.inv-btn.inv-hood { width: 100%; margin-top: var(--space-3); padding: var(--space-1) var(--space-2); white-space: normal; text-align: center; font-size: var(--font-size-sm); line-height: 1.2; }
+.inv-hood[aria-pressed="true"] { border-color: var(--color-accent-primary); }
+.inv-hood[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.inv-hood.is-loading[aria-disabled="true"] { opacity: 1; cursor: progress; } /* busy, not unavailable */
+
+/* Loading skeleton of the header (title, galleons). The shimmer of the grids belongs to the grid (STORY-07.03). */
+.inv-skel { position: relative; display: inline-block; overflow: hidden; height: 1.1rem; background: #101B24; border-radius: var(--radius-sm); vertical-align: middle; }
+.inv-skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(232, 207, 150, 0.09), transparent); animation: inv-stage-shimmer 1.4s var(--ease-smooth) infinite; }
+.inv-skel--title { width: 12rem; height: 1.4rem; }
+.inv-skel--coins { width: 4rem; }
+@keyframes inv-stage-shimmer { to { transform: translateX(100%); } }
+
+/* --------------------------------------------------------------------------
+   SECONDARY PANEL STATES: closed by the server, empty ground
+   -------------------------------------------------------------------------- */
+.inv-closed {
+  display: grid; justify-items: center; align-content: center; gap: var(--space-3); height: 100%; padding: var(--space-6);
+  text-align: center;
+}
+.inv-closed svg.inv-closed__icon { width: 2.5rem; height: 2.5rem; color: var(--color-text-muted); }
+.inv-closed h3 { margin: 0; font: var(--font-weight-semibold) var(--font-size-lg) / 1.25 var(--font-family-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-accent); }
+.inv-closed p { margin: 0; max-width: 24rem; color: var(--color-text-secondary); }
+.inv-closed .inv-btn { margin-top: var(--space-2); }
+.inv-ground-hint { margin: 0 0 var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+
+/* --------------------------------------------------------------------------
+   BANNER (no connection / database unavailable): role="alert", above the panels
+   -------------------------------------------------------------------------- */
+.inv-banner {
+  display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4);
+  background: var(--inv-panel-bg); border: 1px solid var(--color-danger); border-left-width: 3px; border-radius: var(--radius-md);
+  color: var(--color-text-primary); animation: inv-stage-rise var(--inv-enter) var(--ease-smooth-out) backwards;
+}
+.inv-banner > svg { width: 1.5rem; height: 1.5rem; flex: none; color: var(--color-danger); }
+.inv-banner p { flex: 1; min-width: 0; margin: 0; line-height: 1.4; }
+.inv-banner strong { color: var(--color-danger); }
+.inv-banner .inv-btn { flex: none; min-width: 10rem; }
+
+/* --------------------------------------------------------------------------
+   FOOTER: shortcut hints (mouse or keyboard set) | notice zone | X
+   -------------------------------------------------------------------------- */
+.inv-footer {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 30rem) auto; align-items: center; gap: var(--space-6);
+  padding: var(--space-2) var(--space-4); background: var(--inv-panel-bg); border: 1px solid rgba(133, 113, 80, 0.55); border-radius: var(--radius-md);
+}
+.inv-footer__lead { min-width: 0; }
+.inv-hints { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.inv-hints li { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.inv-hints__plus { color: var(--color-text-muted); }
+/* A key cap grows with its label ("Numpad 1", "Left Shift", "Escape"): nowrap, never a fixed width, never clipped. */
+.inv-kbd {
+  display: inline-grid; place-items: center; box-sizing: border-box; flex: none; white-space: nowrap;
+  height: 1.5rem; min-width: 1.5rem; padding: 0 var(--space-2);
+  font: var(--font-weight-bold) 0.8125rem / 1 var(--font-family-body);
+  color: var(--color-text-primary);
+  background: linear-gradient(180deg, #1A2A37, #0F1B25);
+  border: 1px solid var(--color-brass); border-bottom-width: 2px; border-radius: var(--radius-md);
+}
+.inv-hints .inv-kbd + .inv-kbd { margin-left: calc(var(--space-1) * -1); }
+
+.inv-notice-zone { min-width: 0; }
+.inv-notice { margin: 0; min-height: 2.5rem; display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); line-height: 1.35; color: var(--color-text-secondary); }
+.inv-notice svg { width: 1.1rem; height: 1.1rem; flex: none; }
+.inv-notice--error { color: var(--color-text-primary); }
+.inv-notice--error svg, .inv-notice--error strong { color: var(--color-danger); }
+.inv-notice--ok svg { color: var(--color-success); }
+.inv-notice--info svg { color: var(--color-info); }
+
+/* Close (X): the mouse alternative to the open key and Esc. 44x44, never disabled. */
+.inv-close {
+  position: relative; flex: none; width: var(--target-min); height: var(--target-min); padding: 0;
+  display: grid; place-items: center; cursor: pointer;
+  background: transparent; border: 1px solid var(--color-brass); border-radius: var(--radius-sm); color: var(--color-accent-primary);
+  transition: transform var(--duration-fast) var(--ease-smooth), color var(--duration-fast) var(--ease-smooth), border-color var(--duration-fast) var(--ease-smooth), background-color var(--duration-fast) var(--ease-smooth);
+}
+.inv-close svg { width: 1.25rem; height: 1.25rem; }
+.inv-close:hover { border-color: var(--color-accent-primary); color: var(--color-accent-primary-hover); background: rgba(213, 184, 123, 0.08); transform: translateY(var(--hover-lift)); }
+.inv-close:active { background: rgba(213, 184, 123, 0.14); transform: scale(var(--press-scale)); }
+.inv-close:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+/* --------------------------------------------------------------------------
+   SECONDARY BUTTON + SPINNER (mockups/components.css .btn--secondary, .btn__stack, .spinner)
+   -------------------------------------------------------------------------- */
+.inv-btn {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--target-min); min-width: var(--target-min);
+  padding: 0 var(--space-6);
+  font: var(--font-weight-semibold) 0.9375rem / 1 var(--font-family-display);
+  letter-spacing: var(--letter-spacing-label); text-transform: uppercase;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  cursor: pointer; user-select: none; white-space: nowrap;
+  transition:
+    transform var(--duration-fast) var(--ease-smooth),
+    color var(--duration-fast) var(--ease-smooth),
+    background-color var(--duration-fast) var(--ease-smooth),
+    border-color var(--duration-fast) var(--ease-smooth);
+}
+.inv-btn svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.inv-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.inv-btn:active:not([aria-disabled="true"]) { transform: scale(var(--press-scale)); }
+.inv-btn--secondary { background: transparent; border-color: var(--color-brass); color: var(--color-accent-primary); }
+.inv-btn--secondary:hover:not([aria-disabled="true"]) { background: rgba(213, 184, 123, 0.08); border-color: var(--color-accent-primary); color: var(--color-accent-primary-hover); transform: translateY(var(--hover-lift)); }
+.inv-btn--secondary:active:not([aria-disabled="true"]) { background: rgba(213, 184, 123, 0.14); }
+.inv-btn.is-loading { cursor: progress; }
+/* Idle and busy label share one grid cell, so the button keeps its size while pending. */
+.inv-btn__stack { display: grid; }
+.inv-btn__stack > * { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.inv-btn__busy { visibility: hidden; }
+.inv-btn.is-loading .inv-btn__idle { visibility: hidden; }
+.inv-btn.is-loading .inv-btn__busy { visibility: visible; }
+.inv-spinner { width: 1.125rem; height: 1.125rem; animation: inv-stage-spin 0.9s linear infinite; }
+
+/* --------------------------------------------------------------------------
+   REDUCED MOTION: no entrance, no exit, no shimmer, a static spinner arc (the busy label still says «A tentar…»).
+   The token file also zeroes every duration globally; this makes the intent explicit.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .inv-stage, .inv-stage.is-closing, .inv-layout > .inv-col, .inv-banner { animation: none; }
+  .inv-skel::after { animation: none; transform: none; opacity: 0.5; }
+  .inv-spinner { animation: none; }
+}

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <!-- Example item icon: Capa (hooded cloak, a gear piece for the Back slot). Original artwork. Transparent background, square. -->
+  <defs>
+    <linearGradient id="c-cloth" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2E4A66"/>
+      <stop offset="1" stop-color="#14263A"/>
+    </linearGradient>
+    <linearGradient id="c-lining" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8E2A22"/>
+      <stop offset="1" stop-color="#5A1814"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="32" cy="58" rx="22" ry="3" fill="#04080C" opacity="0.35"/>
+  <!-- cloak body -->
+  <path d="M22 14 q10 -8 20 0 l12 38 q-22 8 -44 0 z" fill="url(#c-cloth)" stroke="#0B141C" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- inner lining glimpse -->
+  <path d="M29 22 l-5 31 q8 2 16 0 l-5 -31 q-3 3 -6 0 z" fill="url(#c-lining)" stroke="#3A0F0C" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- hood -->
+  <path d="M22 14 q10 -8 20 0 q-2 9 -10 10 q-8 -1 -10 -10 z" fill="#24405C" stroke="#0B141C" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- folds -->
+  <path d="M18 30 l-5 20 M46 30 l5 20 M21 40 l-2 12 M43 40 l2 12" stroke="#4E6E8E" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>
+  <!-- clasp -->
+  <circle cx="32" cy="24" r="2.8" fill="#D5B87B" stroke="#6E5C3E" stroke-width="1"/>
+  <path d="M25 17 q7 -5 14 0" fill="none" stroke="#6C93D1" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+</svg>

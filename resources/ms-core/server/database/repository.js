@@ -192,7 +192,9 @@ class Repository {
       .map(row => ({ userId: String(row.id), allowlist: row.allowlist, createdAt: row.created_at }));
   }
   async startSession(playerId, serverKey) {
-    return this.sql.insert("INSERT INTO ms_sessions(player_id,server_key) VALUES(?,?)", [playerId, serverKey]);
+    // A native playerId carries a reuse counter in its upper 32 bits (a reconnect yields e.g. 12884901891), which does not
+    // fit the INT column player_id. Only the slot (lower 32 bits) is stored; the column is informative and never read back.
+    return this.sql.insert("INSERT INTO ms_sessions(player_id,server_key) VALUES(?,?)", [Number(playerId) % 4294967296, serverKey]);
   }
   async bindSession(id, userId) {
     check(await this.sql.update("UPDATE ms_sessions SET user_id=? WHERE id=? AND ended_at IS NULL AND user_id IS NULL", [userId, id]) === 1, "SESSION_EXPIRED");

@@ -109,7 +109,7 @@ function createCommands({ config, session, hasPermission, isConnectedPlayer, rep
         case "integer": value = /^-?\d{1,15}$/.test(text) ? Number(text) : null; break;
         case "userId": value = /^[1-9][0-9]{0,18}$/.test(text) ? text : null; break;
         case "playerId": {
-          const id = text.toLowerCase() === "me" ? playerId : /^\d{1,9}$/.test(text) ? Number(text) : null;
+          const id = text.toLowerCase() === "me" ? playerId : /^\d{1,16}$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : null;
           value = id !== null && isConnectedPlayer(id) ? id : null;
           break;
         }

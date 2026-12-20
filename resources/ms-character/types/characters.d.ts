@@ -1,4 +1,4 @@
-/** ms-character 0.9.1 server-only API (Exports.get("ms-character", "Characters")). IDs are decimal strings. */
+/** ms-character 0.10.0 server-only API (Exports.get("ms-character", "Characters")). IDs are decimal strings. */
 export type PublicId = string;
 export type House = "Unaffiliated" | "Gryffindor" | "Hufflepuff" | "Ravenclaw" | "Slytherin";
 export type LobbyStatus = "loading" | "lobby" | "creating" | "deleting" | "applying" | "playing" | "closed";
@@ -33,6 +33,11 @@ export interface Characters {
   isPlaying(playerId: number): boolean;
   /** Copy of the selected character while playing, otherwise null. */
   getSelected(playerId: number): Character | null;
+  /**
+   * (0.10.0, for ms-inventory's prepare) True only while that player's lobby is in "applying" for that session and that character
+   * (valid lobby and ms-core session). False otherwise, also once the player is playing.
+   */
+  confirmApplying(playerId: number, sessionId: string, characterId: PublicId): boolean;
   list(playerId: number): Promise<CharacterSummary[]>;
   save(playerId: number): Promise<boolean>;
   /**

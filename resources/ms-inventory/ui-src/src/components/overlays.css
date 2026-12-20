@@ -1,0 +1,55 @@
+/* Target-side overlays over the live world (STORY-07.08): the search request card and the "being searched" banner. Translated from
+   docs/design/mockups/inventory.css with the individual `translate` / `scale` (ruling 4.13-9). Same surface as the HUD. The buttons,
+   the button stack and the spinner come from stage.css and dialog.css, the countdown bar from strip.css.
+   Motion attribution: transitions.dev recipe 22 (toast), capped, blur lane dropped. */
+.inv-overlay { position: fixed; left: 50%; translate: -50% 0; max-width: calc(100vw - 2 * var(--hud-safe)); }
+/* The layer takes the mouse only while the card waits for an answer. */
+.inv-consent-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.inv-consent-layer[data-modal="true"] { pointer-events: auto; }
+.inv-overlay--request { top: 14vh; width: var(--inv-request-w); }
+/* Status only: it never takes the mouse. */
+.inv-overlay--banner { top: var(--hud-safe); z-index: 30; width: var(--inv-banner-w); pointer-events: none; }
+
+.inv-card {
+  position: relative; padding: var(--space-4) var(--space-5);
+  background: var(--hud-surface); border: 1px solid var(--hud-border); border-radius: var(--hud-radius);
+  box-shadow: var(--shadow-md); color: var(--color-text-primary);
+  animation: inv-card-in var(--inv-enter) var(--ease-smooth-out) backwards;
+}
+.inv-card::before { content: ""; position: absolute; inset: 3px; pointer-events: none; border: 1px solid var(--hud-hairline); border-radius: 2px; }
+.inv-card.is-leaving { animation: inv-card-out var(--inv-exit) var(--ease-smooth-in) forwards; }
+@keyframes inv-card-in { from { opacity: 0; translate: 0 calc(var(--inv-rise) * -1); } }
+@keyframes inv-card-out { to { opacity: 0; } }
+
+/* ---- Search request (alertdialog) ------------------------------------------------------------------------------------------------ */
+.inv-req { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); align-items: start; }
+.inv-req__icon { grid-row: 1 / 3; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border: 1px solid var(--color-brass); border-radius: var(--radius-full); color: var(--color-accent-primary); background: radial-gradient(circle at 50% 35%, #1A2A37, #0B141C 75%); }
+.inv-req__icon svg { width: 1.5rem; height: 1.5rem; }
+.inv-req__title { margin: 0; font: var(--font-weight-semibold) var(--font-size-md) / 1.25 var(--font-family-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-accent); }
+.inv-req__title:focus { outline: none; }
+.inv-req__text { margin: 0; font-size: var(--font-size-md); line-height: 1.4; }
+.inv-req__timer { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
+.inv-req__secs { min-width: 3.5rem; text-align: right; font: var(--font-weight-semibold) var(--font-size-sm) / 1 var(--font-family-display); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+/* Last seconds: amber, stripes and bold, never colour alone. */
+.inv-req[data-urgent] .inv-bar i { background-color: var(--color-warning); background-image: var(--hud-health-hatch-low); }
+.inv-req[data-urgent] .inv-req__secs { color: var(--color-warning); font-weight: var(--font-weight-bold); }
+.inv-req__actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-3); }
+.inv-req__actions .inv-btn { min-width: 8.5rem; }
+.inv-req .inv-btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.inv-req .inv-btn.is-loading[aria-disabled="true"] { opacity: 1; cursor: progress; } /* busy, not unavailable */
+.inv-req__result { grid-column: 2; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.inv-req__result svg { width: 1rem; height: 1rem; flex: none; }
+.inv-req__result[data-tone="ok"] svg { color: var(--color-success); }
+.inv-req__result[data-tone="no"] svg { color: var(--color-danger); }
+.inv-req__result[data-tone="muted"] svg { color: var(--color-text-muted); }
+
+/* ---- Being searched (banner) ----------------------------------------------------------------------------------------------------- */
+.inv-searched { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-left: 3px solid var(--color-warning); }
+.inv-searched > svg { width: 1.25rem; height: 1.25rem; flex: none; color: var(--color-warning); }
+.inv-searched p { flex: 1; min-width: 0; margin: 0; font-size: 0.9375rem; line-height: 1.35; }
+.inv-searched[data-state="ended"] { border-left-color: var(--color-text-muted); }
+.inv-searched[data-state="ended"] > svg { color: var(--color-text-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .inv-card, .inv-card.is-leaving { animation: none; }
+}

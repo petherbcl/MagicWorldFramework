@@ -1,0 +1,33 @@
+/* Use strip of the footer (STORY-07.07). Plain CSS on the design tokens, translated from docs/design/mockups/inventory.css (.inv-use) and
+   components.css of the mockups (.inv-bar). The bar is stepped by JS (--p through CSSOM, every 100 ms): there is NO transition on it,
+   so reduced motion cannot break it. Only the 150 ms fade of the strip animates (opacity). */
+.inv-use {
+  display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-3);
+  min-width: var(--inv-progress-w); animation: inv-use-fade var(--inv-exit) var(--ease-smooth-out) backwards;
+}
+.inv-use__icon { grid-column: 1; grid-row: 1 / 4; width: 2.5rem; height: 2.5rem; display: grid; place-items: center; background: var(--inv-slot-bg); border: 1px solid var(--inv-slot-border); border-radius: var(--inv-slot-radius); }
+.inv-use__img { width: 80%; height: 80%; object-fit: contain; }
+.inv-use__head { grid-column: 2; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: 0; }
+.inv-use__label { font: var(--font-weight-semibold) var(--font-size-md) / 1.25 var(--font-family-display); letter-spacing: 0.03em; }
+.inv-use__time { font-size: var(--font-size-sm); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.inv-use .inv-bar { grid-column: 2; }
+.inv-use__note { grid-column: 2; margin: 0; font-size: var(--font-size-sm); line-height: 1.3; color: var(--color-text-secondary); }
+.inv-use__note svg { width: 1rem; height: 1rem; vertical-align: -0.2rem; margin-right: var(--space-1); }
+.inv-use .inv-btn { grid-column: 3; grid-row: 1 / 4; min-width: 8rem; }
+.inv-bar { position: relative; height: var(--inv-progress-h); overflow: hidden; background: var(--inv-weight-track); border: 1px solid var(--color-brass); border-radius: var(--radius-sm); }
+.inv-bar i { position: absolute; inset: 0; transform-origin: left center; scale: var(--p, 0) 1; background-color: var(--color-accent-primary); }
+
+/* Result (held 2.5 s): never colour alone, each state has its icon and its sentence. */
+.inv-use[data-state="cancelled"] .inv-bar i, .inv-use[data-state="failed"] .inv-bar i { background-color: var(--color-text-muted); }
+.inv-use[data-state="failed"] .inv-bar { border-color: var(--color-danger); }
+.inv-use[data-state="done"] .inv-bar i { background-color: var(--color-success); }
+.inv-use[data-state="done"] .inv-use__note, .inv-use[data-state="failed"] .inv-use__note { color: var(--color-text-primary); }
+.inv-use[data-state="done"] .inv-use__note svg { color: var(--color-success); }
+.inv-use[data-state="failed"] .inv-use__note svg { color: var(--color-danger); }
+.inv-use[data-state="cancelled"] .inv-use__note svg { color: var(--color-text-muted); }
+
+@keyframes inv-use-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .inv-use { animation: none; }
+}

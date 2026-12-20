@@ -65,15 +65,18 @@ async function runScenario(name) {
   fs.copyFileSync(path.join(root, "resources", "ms-spawn", ".env.example"), path.join(directory, "resources", "ms-spawn", ".env"));
   // ms-hud keeps its data in ms-sql and has no secrets of its own; copied without .env like the others.
   copyResource(path.join(root, "resources", "ms-hud"), path.join(directory, "resources", "ms-hud"));
+  // ms-inventory has no database settings either (it persists through ms-sql) and every variable has a default: its .env is not copied,
+  // so it boots on the defaults, against the game's real InventoryCatalog and the same embedded PGlite as ms-sql.
+  copyResource(path.join(root, "resources", "ms-inventory"), path.join(directory, "resources", "ms-inventory"));
   // Optional: the sample gamemode is not part of every checkout.
   if (fs.existsSync(path.join(root, "resources", "my-gamemode"))) fs.cpSync(path.join(root, "resources", "my-gamemode"), path.join(directory, "resources", "my-gamemode"), { recursive: true });
   const probe = path.join(directory, "resources", "ms-smoke"); fs.mkdirSync(probe);
-  fs.writeFileSync(path.join(probe, "package.json"), JSON.stringify({ name: "ms-smoke", mafiahub: { serverScripts: ["main.js"], resourceDependencies: ["ms-sql", "ms-core", "ms-character", "ms-spawn", "ms-hud"] } }));
+  fs.writeFileSync(path.join(probe, "package.json"), JSON.stringify({ name: "ms-smoke", mafiahub: { serverScripts: ["main.js"], resourceDependencies: ["ms-sql", "ms-core", "ms-character", "ms-spawn", "ms-hud", "ms-inventory"] } }));
   fs.writeFileSync(path.join(probe, "main.js"), `Events.on("resourceStart", async name => {
     if(name!=="ms-smoke") return; const core=Exports.get("ms-core","Core");
     const sql=Exports.get("ms-sql","Sql");
     if(!sql || sql.dialect!=="postgres" || !sql.isReady()) throw new Error("Invalid ms-sql export");
-    if(core.version!=="0.11.0" || core.Users.isReady(12345)!==false || await core.Users.hasPermission(12345,"admin")!==false) throw new Error("Invalid core export");
+    if(core.version!=="0.11.1" || core.Users.isReady(12345)!==false || await core.Users.hasPermission(12345,"admin")!==false) throw new Error("Invalid core export");
     const utils=Exports.get("ms-core","Utils");
     if(!utils || utils.side!=="server" || typeof utils.getClosestObject!=="function" || utils.getClosestObject({x:0,y:0,z:-9e6},1)!==null || utils.getClosestPed({x:0,y:0,z:-9e6})!==null || utils.getNearbyPeds({x:0,y:0,z:-9e6}).length!==0 || utils.getClosestPlayer({x:0,y:0,z:-9e6})!==null || utils.getNearbyPlayers({x:0,y:0,z:-9e6}).length!==0) throw new Error("Invalid ms-core Utils export");
     let utilsPolls=0; let clientOnly=""; try { utils.raycastFromCamera(); } catch (error) { clientOnly=error.code; }
@@ -93,12 +96,18 @@ async function runScenario(name) {
     if(cmds.has("smokeping")!==false) throw new Error("Invalid ms-core Commands behaviour");
     if(!core.Menu || core.Menu.enabled!==${scenario.expectMenu === true} || core.Menu.isOpen(1)!==false) throw new Error("Invalid core menu export");
     const characters=Exports.get("ms-character","Characters");
-    if(!characters || characters.version!=="0.9.1" || characters.isPlaying(12345)!==false || characters.getSelected(12345)!==null) throw new Error("Invalid character export");
+    if(!characters || characters.version!=="0.10.0" || characters.isPlaying(12345)!==false || characters.getSelected(12345)!==null || typeof characters.confirmApplying!=="function" || characters.confirmApplying(12345,"smoke-session","1")!==false) throw new Error("Invalid character export");
     const spawn=Exports.get("ms-spawn","Spawn");
     if(!spawn || spawn.version!=="0.5.3" || spawn.isReady()!==true || spawn.locations().length!==6 || spawn.locations().some(l=>"x" in l)) throw new Error("Invalid spawn export");
     const hud=Exports.get("ms-hud","Hud");
     if(!hud || hud.version!=="0.3.0" || hud.isReady()!==true) throw new Error("Invalid hud export");
     if(Exports.get("ms-core","Commands")?.has("hud")!==true) throw new Error("ms-hud /hud command not registered");
+    const inventory=Exports.get("ms-inventory","Inventory");
+    if(!inventory || inventory.version!=="0.1.0") throw new Error("Invalid inventory export");
+    // The tables are created asynchronously by the resource's own start (under the ms-sql lock): wait for isReady() instead of assuming it.
+    for(let waited=0; inventory.isReady()!==true && waited<150; waited++) await new Promise(resolve=>setTimeout(resolve,100));
+    const inventoryItems=inventory.items();
+    if(inventory.isReady()!==true || inventoryItems.ok!==true || !inventoryItems.items.some(item=>item.name==="galleon") || inventory.getItem("galleon").ok!==true || inventory.getGalleons(12345).ok!==false || inventory.getItem("no_such_item").code!=="UNKNOWN_ITEM") throw new Error("Invalid inventory readiness");
     console.log("MS_CORE_POSTGRES_PROBE_OK"); });`);
   const engine = await PGlite.create(), server = new PGLiteSocketServer({ db: engine, host: "127.0.0.1", port: 0, maxConnections: 8 });
   let child, admin, adminSql;
@@ -147,7 +156,7 @@ async function runScenario(name) {
       console.log("PASS [" + name + "]: failed closed (" + scenario.failClosed + "), probe never ran");
       return directory;
     }
-    await waitFor(text => text.includes("MS_CORE_POSTGRES_PROBE_OK") && text.includes("character lobby ready") && text.includes("ms-spawn ready") && text.includes("[ms-hud] HUD ready") && text.includes("Server successfully started"));
+    await waitFor(text => text.includes("MS_CORE_POSTGRES_PROBE_OK") && text.includes("character lobby ready") && text.includes("ms-spawn ready") && text.includes("[ms-hud] HUD ready") && /\[ms-inventory\] (?:tables ready, )?started/.test(text) && text.includes("Server successfully started"));
     const registered = await admin.register(null, crypto.createHash("sha256").update("isolated-smoke-account").digest("hex"), { hardwareId: "isolated-smoke-device" });
     if (registered.userId !== "1" || registered.allowlist !== "pending") throw new Error("Numeric PostgreSQL ID failed");
     await admin.setAllowlist("1", "approved", "console:smoke");
@@ -159,7 +168,10 @@ async function runScenario(name) {
     if (!tables) throw new Error("ms-character tables missing");
     const column = await adminSql.scalar("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='ms_characters' AND column_name='play_seconds'");
     if (!column) throw new Error("ms_characters.play_seconds missing");
-    console.log("PASS [" + name + "]: PostgreSQL schema, numeric registration, external approval, ms-core (Menu.enabled=" + (scenario.expectMenu === true) + "), ms-character, ms-spawn and ms-hud exports, play_seconds, ensure and clean shutdown");
+    for (const table of ["ms_inventories", "ms_inventory_log"]) {
+      if (!await adminSql.scalar("SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='" + table + "'")) throw new Error("ms-inventory table missing: " + table);
+    }
+    console.log("PASS [" + name + "]: PostgreSQL schema, numeric registration, external approval, ms-core (Menu.enabled=" + (scenario.expectMenu === true) + "), ms-character, ms-spawn, ms-hud and ms-inventory (isReady, tables) exports, play_seconds, ensure and clean shutdown");
     return directory;
   } finally {
     if (child && child.exitCode === null) { child.kill(); await once(child, "exit").catch(() => {}); }
