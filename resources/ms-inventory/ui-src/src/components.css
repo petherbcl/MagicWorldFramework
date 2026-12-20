@@ -1,0 +1,11 @@
+/* Shared base classes of the inventory page. Component stories (STORY-07.02 onwards) translate docs/design/mockups/inventory.css
+   next to the components that use it; this file only holds what every component needs. */
+
+/* Visually hidden, still read by screen readers (separate status / alert regions, handoff section 9). */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Item icon: square, never stretched, never draggable as an image (the slot owns the drag). */
+.inv-icon { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }

@@ -1,0 +1,21 @@
+/* dev:ui only (imported by SlotShowcase.jsx, which the game build never includes). Plain CSS on the design tokens: the harness of
+   STORY-07.03, not the inventory UI. The page body is overflow: hidden, so the harness scrolls itself. */
+.sc-root { position: fixed; inset: 0; overflow: auto; padding: var(--space-4); background: var(--color-bg-base, #0B141C); color: var(--color-text-primary); font-size: var(--font-size-sm); }
+.sc-root h1, .sc-root h2 { font-family: var(--font-family-display); color: var(--color-accent-primary); margin: var(--space-4) 0 var(--space-2); }
+.sc-root h1 { font-size: var(--font-size-xl); margin-top: 0; }
+.sc-root h2 { font-size: var(--font-size-lg); }
+.sc-note { color: var(--color-text-secondary); margin: var(--space-2) 0; }
+.sc-spoken { min-height: 1.4em; margin: var(--space-2) 0; color: var(--color-text-accent); }
+.sc-log { margin: 0 0 var(--space-3); padding-left: var(--space-5); color: var(--color-text-secondary); }
+.sc-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
+.sc-panel { width: var(--inv-panel-w); padding: var(--inv-panel-pad); background: var(--inv-panel-bg); border: 1px solid var(--inv-panel-border); border-radius: var(--radius-md); }
+.sc-panel p { margin: 0 0 var(--space-2); color: var(--color-text-secondary); }
+.sc-scroll { max-height: 28rem; overflow: auto; }
+.sc-equip { width: var(--inv-equip-w); padding: var(--inv-panel-pad); background: var(--inv-panel-bg); border: 1px solid var(--inv-panel-border); border-radius: var(--radius-md); }
+.sc-legend { margin: 0; padding-left: var(--space-6); columns: 2; column-gap: var(--space-6); color: var(--color-text-secondary); }
+.sc-legend li { break-inside: avoid; padding: 0.15rem 0; }
+.sc-btn { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); color: var(--color-text-primary); background: transparent; border: 1px solid var(--color-brass); border-radius: var(--radius-sm); cursor: pointer; }
+.sc-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.sc-counters table { border-collapse: collapse; margin: var(--space-2) 0; }
+.sc-counters th, .sc-counters td { padding: 0.15rem var(--space-3); text-align: left; border-bottom: 1px solid var(--inv-panel-hairline); }
+.sc-root code { color: var(--color-text-accent); }

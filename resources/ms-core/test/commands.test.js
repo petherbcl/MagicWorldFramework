@@ -64,6 +64,15 @@ test("a command runs with parsed, typed arguments and the raw line", async () =>
   assert.deepEqual(s.replies, []);
 });
 
+test("a playerId parameter accepts the large id of a reconnected player", async () => {
+  const big = 12884901891;
+  const s = setup({ sessions: { 1: inGame("a"), [big]: inGame("b") }, connected: [1, big] });
+  const seen = [];
+  s.c.api.add("poke", { resource: "res", params: [{ name: "target", type: "playerId" }] }, (id, args) => seen.push(args.target));
+  await s.c.handle(s.player(1), "/poke " + big, "poke", [String(big)]);
+  assert.deepEqual(seen, [big]);
+});
+
 test("wrong arguments answer the usage line; unknown commands are left to other listeners", async () => {
   const s = setup({ sessions: { 1: inGame("a") } });
   s.c.api.add("pay", { resource: "res", params: [{ name: "target", type: "playerId" }, { name: "amount", type: "integer", optional: true }] }, () => assert.fail("ran"));

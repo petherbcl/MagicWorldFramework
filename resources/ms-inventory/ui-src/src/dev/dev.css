@@ -1,0 +1,41 @@
+/* dev:ui only (imported by DevStage.jsx, which the game build never includes). Plain CSS on the design tokens: this is the harness,
+   not the inventory UI. Only opacity / transform ever animate in the real page; the harness animates nothing. */
+.dev-root { position: fixed; inset: 0; }
+.dev-world { position: absolute; inset: 0; background: linear-gradient(180deg, #cfe3f5 0%, #f4f1e6 60%, #9ab68a 100%); } /* bright "day" = worst case behind the scrim */
+.dev-stage {
+  position: absolute; inset: 0 22rem 0 0; display: grid; place-content: center; gap: var(--space-3);
+  background: var(--inv-scrim); padding: var(--space-4);
+}
+.dev-layout { display: grid; grid-template-columns: var(--inv-equip-w) var(--inv-panel-w) var(--inv-panel-w); gap: var(--inv-stage-gap); height: min(40rem, 70vh); max-width: calc(100vw - 26rem); }
+.dev-panel {
+  min-height: 0; overflow: auto; padding: var(--inv-panel-pad); background: var(--inv-panel-bg);
+  border: 1px solid var(--inv-panel-border); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+}
+.dev-panel h2 { margin: 0; font-family: var(--font-family-display); font-size: var(--font-size-xl); color: var(--color-accent-primary); letter-spacing: var(--letter-spacing-title); }
+.dev-sub { margin: var(--space-1) 0 var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.dev-banner, .dev-notice {margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--inv-float-bg); color: var(--color-text-primary); border: 1px solid var(--inv-float-border); }
+.dev-notice { min-height: 2.5rem; }
+.dev-notice--ok { border-color: var(--color-success); }
+.dev-notice--error { border-color: var(--color-danger); }
+.dev-notice--none { visibility: hidden; }
+.dev-controls {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 22rem; overflow: auto; padding: var(--space-3);
+  background: var(--inv-float-bg); color: var(--color-text-primary); font-size: var(--font-size-sm); border-left: 2px dashed var(--color-info);
+}
+.dev-controls fieldset { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-brass); }
+.dev-controls label { display: block; margin: var(--space-1) 0; }
+.dev-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dev-btn {
+  min-height: var(--target-min); padding: 0 var(--space-3); background: var(--color-bg-surface-hover); color: var(--color-text-primary);
+  border: 1px solid var(--color-brass); border-radius: var(--radius-sm); font: inherit; cursor: pointer;
+}
+.dev-btn:focus-visible, .dev-controls :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.dev-btn[disabled] { cursor: not-allowed; color: var(--color-text-muted); }
+.dev-log { margin: var(--space-2) 0 0; padding-left: var(--space-4); font-size: var(--font-size-xs); }
+.dev-log code { word-break: break-all; color: var(--color-text-secondary); }
+
+/* The real stage (InventoryStage) fills the viewport so the reference resolutions can be checked; the harness controls float over it
+   and can be hidden. */
+.dev-controls { z-index: 60; }
+.dev-toggle { position: absolute; left: var(--space-3); top: var(--space-3); z-index: 60; }
+.dev-closed-flag { position: absolute; left: var(--space-3); bottom: var(--space-3); z-index: 60; }

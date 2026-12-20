@@ -1,6 +1,6 @@
 # ms-character
 
-Lobby de personagens do MagicSchoolRP (versão 0.9.1). Depende do [ms-core](../ms-core/README.md) e do [ms-sql](../ms-sql/README.md): o jogador só chega aqui depois de a conta estar aprovada e a chave local verificada.
+Lobby de personagens do MagicSchoolRP (versão 0.10.0). Depende do [ms-core](../ms-core/README.md) e do [ms-sql](../ms-sql/README.md): o jogador só chega aqui depois de a conta estar aprovada e a chave local verificada.
 
 ## Fluxo
 
@@ -74,6 +74,16 @@ A vida fica em `ms_characters.state.health` (JSON, sem coluna nova nem alteraç�
 - **`Characters.revive` (obsoleto):** continua a existir para chamadas antigas, mas só reencaminha para `Core.Players.revive`. Usa diretamente o ms-core.
 - **Por validar em jogo:** se `setHealth(0)` mata a personagem no login (sem respawn), o tempo de confirmação do cliente e o comportamento ao mudar de mapa.
 
+### Inventário nativo e ms-inventory (0.10.0)
+
+O ms-inventory é **opcional**: o ms-character não o declara em `resourceDependencies` e resolve `Exports.get("ms-inventory", "Inventory")` de forma lazy, em cada seleção de personagem. "Presente" quer dizer que o export existe, mesmo que ainda não esteja pronto.
+
+- **Ausente:** comportamento da 0.9.1. O inventário nativo guardado é restaurado e o autosave volta a gravar `player.inventory.list()`.
+- **Presente e pronto (`isReady()`):** em `applying`, antes de restaurar o inventário, chama `Inventory.prepare({ playerId, sessionId, characterId })` e passa as linhas devolvidas a `player.inventory.replace(...)` em vez de `state.inventory`. O ms-inventory confirma a seleção com `Characters.confirmApplying(playerId, sessionId, characterId)`, que só é verdadeiro enquanto este lobby está em `applying` com essa sessão e essa personagem (`isPlaying` e `getSelected` continuam falsos/nulos até `playing`). Se `prepare` falhar ou for recusado, a personagem entra sem inventário nativo e o motivo fica no log.
+- **Presente mas não pronto (D18):** o inventário nativo é substituído por `[]` e a personagem entra normalmente (sem equipamento, ferramentas nem montadas).
+- **Presente (pronto ou não):** todos os saves dessa sessão gravam `inventory: []`, por isso o inventário antigo nunca é restaurado por cima do do ms-inventory. O `inventory` guardado numa personagem antes desta versão deixa de ser usado nessa sessão.
+- **Sessão que acaba durante o `prepare`:** o lobby aborta sem aplicar nada e sem gravar (o `valid()` do lobby e a sessão do ms-core são revistos depois do `await`).
+
 ### Tempo de jogo (`play_seconds`, 0.7.0)
 
 A coluna `ms_characters.play_seconds` (`INTEGER`/`INT NOT NULL DEFAULT 0`, teto 2 000 000 000) soma os segundos jogados com a personagem. O tempo só conta em `playing`: acumula em memória e grava-se no mesmo `UPDATE` do autosave (e no disconnect), no máximo 900 s por gravação; uma gravação falhada deixa o pendente para a seguinte e um salto do relógio conta no máximo 900 s (para trás, nada). **O tempo parado (AFK) também conta**, porque se mede o tempo ligado com a personagem. `Characters.menuInfo(playerId)` devolve `{ characterId, firstName, lastName, house, year: null, playtime: { totalSeconds, sessionSeconds }, lastSessionAt }` (ou `null` fora de `playing`), sem consultar a base de dados.
@@ -145,7 +155,7 @@ Events.on("ms:characterReady", ({ playerId, sessionId, characterId }) => {
 ```
 
 - **Eventos de servidor:** `ms:characterLobby` e `ms:characterReady`.
-- **API (`Characters`):** `isPlaying`, `getSelected`, `list`, `save`, `menuInfo` (0.7.0), `saveOnLeave` (0.9.0, chamado pelo ms-core quando um jogador em jogo sai: grava o estado atual antes de o ms-core fechar a sessão) e `revive` (0.8.0; obsoleto desde a 0.9.0, reencaminha para `Core.Players.revive`). Os tipos estão em [types/characters.d.ts](types/characters.d.ts).
+- **API (`Characters`):** `isPlaying`, `getSelected`, `confirmApplying` (0.10.0, ver "Inventário nativo e ms-inventory"), `list`, `save`, `menuInfo` (0.7.0), `saveOnLeave` (0.9.0, chamado pelo ms-core quando um jogador em jogo sai: grava o estado atual antes de o ms-core fechar a sessão) e `revive` (0.8.0; obsoleto desde a 0.9.0, reencaminha para `Core.Players.revive`). Os tipos estão em [types/characters.d.ts](types/characters.d.ts).
 - **Eventos do ms-core que escuta:** `ms:playerReady`, `ms:sessionEnded`, `ms:playerDied` e `ms:playerRevived` (0.9.0). Do ms-spawn: `ms:spawnSelected`, `ms:spawnCancelled` e `ms:spawnFinished` (0.9.1).
 - **Eventos de rede:** `ms-character:sync`, `ms-character:create`, `ms-character:select` e `ms-character:delete` (cliente → servidor); `ms-character:state` e `ms-character:notice` (servidor → cliente). O `state` leva, para o dono da conta, o `look` guardado e `lastPlayedAt` de cada personagem.
 - **Página ↔ cliente:** o contrato (`creator:begin`, `creator:schema`, `creator:patch`, `creator:body`, `creator:voice`…) está em [ui-src/src/bridge.js](ui-src/src/bridge.js).

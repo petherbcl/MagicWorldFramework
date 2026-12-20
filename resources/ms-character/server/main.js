@@ -35,6 +35,14 @@ const Spawn = {
   isReady: () => { try { return Exports.get("ms-spawn", "Spawn")?.isReady() === true; } catch { return false; } },
   holds: (playerId, sessionId) => { try { const api = Exports.get("ms-spawn", "Spawn"); return typeof api?.holds === "function" ? api.holds(playerId, sessionId) === true : true; } catch { return false; } },
 };
+// ms-inventory is optional (0.10.0): resolved lazily on every call (it may start later, stop or reload), never in resourceDependencies.
+// Present = the export exists, even while it is not ready (a broken config still counts as present).
+const inventoryApi = () => { try { return Exports.get("ms-inventory", "Inventory") || null; } catch { return null; } };
+const Inventory = {
+  present: () => inventoryApi() !== null,
+  isReady: () => { try { return inventoryApi()?.isReady() === true; } catch { return false; } },
+  prepare: async input => { const api = inventoryApi(); if (!api || typeof api.prepare !== "function") return { ok: false, code: "NOT_READY" }; return api.prepare(input); },
+};
 const messages = { INVALID_NAME: "Usa nomes com 2 a 32 letras.", INVALID_HOUSE: "Escolhe uma casa válida.",
   INVALID_CHARACTER: "Dados de personagem inválidos.", INVALID_LOOK: "Aparência inválida. Volta a tentar.",
   CHARACTER_LIMIT: "Atingiste o limite de personagens. Apaga uma personagem para criares outra.",
@@ -110,7 +118,7 @@ Events.on("resourceStart", async name => {
     if (typeof Exports.get("ms-core", "Core")?.Users?.isReady !== "function") throw new Error("MS_CORE_EXPORT_MISSING");
     repository = new Repository(sqlApi); await repository.createTables();
     game = createGameAdapter(config);
-    lobby = createLobby({ repository, config, game, core: Core, spawn: Spawn, emit: (event, payload) => Events.emit(event, payload) });
+    lobby = createLobby({ repository, config, game, core: Core, spawn: Spawn, inventory: Inventory, emit: (event, payload) => Events.emit(event, payload) });
     if (!Exports.register("Characters", lobby.api)) throw new Error("EXPORT_REGISTRATION_FAILED");
     ready = true;
     // Retention of soft-deleted characters (M-01): once now, then hourly.

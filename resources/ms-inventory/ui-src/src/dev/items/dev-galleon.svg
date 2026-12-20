@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <!-- Example item icon: Galeão (stack of gold coins). Original artwork. Transparent background, square. -->
+  <defs>
+    <radialGradient id="g-face" cx="0.38" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#FBE7A8"/>
+      <stop offset="0.55" stop-color="#E2B53E"/>
+      <stop offset="1" stop-color="#9C7420"/>
+    </radialGradient>
+    <linearGradient id="g-edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C9962C"/>
+      <stop offset="1" stop-color="#7A5A18"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="32" cy="56" rx="22" ry="3.5" fill="#04080C" opacity="0.35"/>
+  <!-- back coins (stack) -->
+  <ellipse cx="22" cy="45" rx="14" ry="5" fill="url(#g-edge)"/>
+  <rect x="8" y="41" width="28" height="4" fill="url(#g-edge)"/>
+  <ellipse cx="22" cy="41" rx="14" ry="5" fill="url(#g-face)" stroke="#7A5A18" stroke-width="1"/>
+  <ellipse cx="22" cy="37" rx="14" ry="5" fill="url(#g-edge)"/>
+  <rect x="8" y="33" width="28" height="4" fill="url(#g-edge)"/>
+  <ellipse cx="22" cy="33" rx="14" ry="5" fill="url(#g-face)" stroke="#7A5A18" stroke-width="1"/>
+  <!-- front standing coin -->
+  <circle cx="40" cy="31" r="17" fill="url(#g-edge)"/>
+  <circle cx="40" cy="30" r="16" fill="url(#g-face)" stroke="#7A5A18" stroke-width="1.2"/>
+  <circle cx="40" cy="30" r="12" fill="none" stroke="#9C7420" stroke-width="1.2" opacity="0.8"/>
+  <!-- engraved star -->
+  <path d="M40 21.5 l2.4 5.6 6 .5-4.6 3.9 1.4 5.9L40 34.3l-5.2 3.1 1.4-5.9-4.6-3.9 6-.5z" fill="#B88A26" stroke="#7A5A18" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M31 22 a12 12 0 0 1 7-4" fill="none" stroke="#FFF6D6" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/>
+</svg>

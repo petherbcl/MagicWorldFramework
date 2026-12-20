@@ -11,7 +11,9 @@ const errorCode = error => error?.code || error?.name || "UNKNOWN";
 // Lifecycle per player: loading → lobby ⇄ creating | deleting → applying → playing → (closed)
 // With ms-spawn ready, selecting a character inserts choosingSpawn before applying: the player is held while ms-spawn
 // answers (ms:spawnSelected / ms:spawnCancelled). `spawn.isReady()` is the lazy availability probe (default: absent).
-function createLobby({ repository, config, game, core, spawn = { isReady: () => false }, emit = () => {}, logger = console, clock = Date.now }) {
+// 0.10.0: with ms-inventory present, the native inventory of a selected character comes from `inventory.prepare` (or is empty while it is not
+// ready) and every save of that session writes `inventory: []`. `inventory.present()` / `isReady()` are lazy probes (default: absent).
+function createLobby({ repository, config, game, core, spawn = { isReady: () => false }, inventory = { present: () => false, isReady: () => false, prepare: async () => null }, emit = () => {}, logger = console, clock = Date.now }) {
   const lobbies = new Map();
   const recent = new Map(); // playerId -> last closed lobby, so a late saveOnLeave still gets that close's save result
   let closing = false, worldSequence = 0, tokenSequence = 0;
@@ -35,6 +37,10 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     return at && [at.x, at.y, at.z].every(n => Number.isFinite(n) && Math.abs(n) <= COORDINATE_BOUND) && Number.isFinite(at.yaw) && Math.abs(at.yaw) <= 360 ? { x: at.x, y: at.y, z: at.z, yaw: at.yaw } : null;
   };
   const probe = () => { try { return spawn.isReady() === true; } catch { return false; } };
+  // "absent" (0.9.1 behaviour), "notReady" (D18: enter without a native inventory) or "ready" (prepare). A failing probe counts as absent.
+  const inventoryMode = () => {
+    try { return inventory.present() !== true ? "absent" : inventory.isReady() === true ? "ready" : "notReady"; } catch { return "absent"; }
+  };
   const summary = ({ characterId, firstName, lastName, house }) => ({ characterId, firstName, lastName, house });
   // Lobby payload for the account owner only: adds lastPlayedAt and the stored look (null for old characters).
   const lobbyCharacter = character => ({ ...summary(character), lastPlayedAt: character.lastPlayedAt || null, look: character.state?.look ?? null });
@@ -74,8 +80,10 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     if (l.status !== "playing" || !l.character) return Promise.resolve(false);
     // Snapshot synchronously while a disconnect handle is still valid.
     let state;
-    try { accrue(l); state = game.capture(l.player, clone(l.character.state)); }
-    catch (error) { return Promise.reject(error); }
+    try {
+      accrue(l); state = game.capture(l.player, clone(l.character.state));
+      if (l.inventoryOwned === true) state = { ...state, inventory: [] }; // ms-inventory owns the inventory: it is never restored from here
+    } catch (error) { return Promise.reject(error); }
     const task = l.saveChain.catch(() => {}).then(async () => {
       const roles = l.character.roles || []; // the save returns the row only: the roles stay in memory
       // Taken when the save actually runs (saves are chained), so a still-pending earlier save is never counted twice.
@@ -182,7 +190,23 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
         destination = await answer; ensure(l);
         l.status = "applying"; send(l);
       }
-      const restored = await game.apply(l.player, clone(character), () => valid(l) && l.status === "applying", l.token, destination || undefined); ensure(l);
+      // 0.10.0: with ms-inventory present, replace() receives what Inventory.prepare returns (or [] while it is not ready, D18) instead
+      // of the stored native inventory, and every save of this session writes inventory: []. Absent: the stored inventory is restored (0.9.1).
+      const applied = clone(character);
+      const mode = inventoryMode();
+      if (mode !== "absent") {
+        l.inventoryOwned = true; applied.state.inventory = [];
+        if (mode === "ready") {
+          let outcome = null;
+          // prepare runs while the status is "applying": ms-inventory asks Characters.confirmApplying (this lobby, session and character).
+          try { outcome = await inventory.prepare({ playerId: l.playerId, sessionId: l.sessionId, characterId: character.characterId }); }
+          catch (error) { logger.error(`[ms-character] Inventory.prepare failed (${errorCode(error)}), entering without a native inventory`); }
+          ensure(l);
+          if (outcome?.ok === true && Array.isArray(outcome.rows)) applied.state.inventory = clone(outcome.rows);
+          else if (outcome !== null) logger.error(`[ms-character] Inventory.prepare refused (${errorCode(outcome)}), entering without a native inventory`);
+        }
+      }
+      const restored = await game.apply(l.player, applied, () => valid(l) && l.status === "applying", l.token, destination || undefined); ensure(l);
       // 0.9.1: a character saved dead without respawn comes back with a fresh, living body until ms-core puts it down. Until then
       // every save keeps health 0 (otherwise a disconnect in between would save it alive). After an ms-spawn choice the client
       // still hides the body without collision: dying then left the body invisible, so ms-core waits for ms:spawnFinished.
@@ -266,9 +290,16 @@ function createLobby({ repository, config, game, core, spawn = { isReady: () => 
     return true;
   }
   const api = Object.freeze({
-    version: "0.9.1",
+    version: "0.10.0",
     isPlaying: id => { const l = lobbies.get(id); return Boolean(l && valid(l) && l.status === "playing"); },
     getSelected: id => { const l = lobbies.get(id); return l && valid(l) && l.status === "playing" ? clone(l.character) : null; },
+    // 0.10.0, for ms-inventory's prepare: true only while this very lobby is applying the named character for the named session.
+    // isPlaying and getSelected keep their meaning (null / false until the player is playing).
+    confirmApplying: (id, sessionId, characterId) => {
+      const l = Number.isInteger(id) ? lobbies.get(id) : null;
+      return Boolean(l && valid(l) && l.status === "applying" && typeof sessionId === "string" && l.sessionId === sessionId
+        && typeof characterId === "string" && l.character?.characterId === characterId);
+    },
     list: async id => { const l = lobbyOf(id); return (await repository.list(l.userId)).map(summary); },
     save: async id => save(lobbyOf(id)),
     // Called by ms-core when a player in game leaves (0.9.0): saves the current state before ms-core closes the session.

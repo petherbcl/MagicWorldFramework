@@ -343,7 +343,7 @@ function createCore({ repository, config, game, emit = () => {}, logger = consol
     try { if (e.noCollision.size) applyNoCollision(s, false); } catch { /* player already gone */ }
   }
   const api = Object.freeze({
-    version: "0.11.0",
+    version: "0.11.1",
     Menu: menu.api,
     Users: Object.freeze({
       get: id => sessions.has(id) ? clone(snapshot(sessions.get(id))) : null,

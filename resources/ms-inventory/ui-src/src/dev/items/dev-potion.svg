@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <!-- Example item icon: Poção (round flask with a glowing liquid). Original artwork. Transparent background, square. -->
+  <defs>
+    <radialGradient id="p-glass" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#DDEFF2" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#6E8C96" stop-opacity="0.35"/>
+    </radialGradient>
+    <linearGradient id="p-liquid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9BE3A9"/>
+      <stop offset="1" stop-color="#2F7A4A"/>
+    </linearGradient>
+    <linearGradient id="p-cork" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8A6A44"/>
+      <stop offset="0.5" stop-color="#B8915E"/>
+      <stop offset="1" stop-color="#6E5236"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="32" cy="57" rx="17" ry="3" fill="#04080C" opacity="0.35"/>
+  <!-- liquid (clipped to the bowl) -->
+  <clipPath id="p-bowl"><circle cx="32" cy="38" r="17"/></clipPath>
+  <rect x="10" y="33" width="44" height="26" fill="url(#p-liquid)" clip-path="url(#p-bowl)"/>
+  <path d="M15 33 q8 -3 17 0 t17 0" fill="none" stroke="#C8F5D0" stroke-width="1.4" clip-path="url(#p-bowl)" opacity="0.9"/>
+  <!-- glass -->
+  <path d="M26 12 h12 v9 a17 17 0 1 1 -12 0 z" fill="url(#p-glass)" stroke="#4E6A72" stroke-width="1.6" stroke-linejoin="round"/>
+  <rect x="24.5" y="10" width="15" height="3.5" rx="1.5" fill="#9FB7BD" stroke="#4E6A72" stroke-width="1.2"/>
+  <!-- cork -->
+  <rect x="27" y="4" width="10" height="7" rx="2" fill="url(#p-cork)" stroke="#4A3826" stroke-width="1.2"/>
+  <!-- highlights -->
+  <path d="M20 32 a13 13 0 0 1 6-7" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+  <circle cx="38" cy="44" r="1.6" fill="#E6FFE9" opacity="0.9"/>
+  <circle cx="27" cy="48" r="1.1" fill="#E6FFE9" opacity="0.8"/>
+</svg>

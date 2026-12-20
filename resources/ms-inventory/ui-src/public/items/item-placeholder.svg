@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <!-- MagicSchoolRP · generic item placeholder (shown when an item has no icon file or the file fails to load).
+       Deliberately muted (fog / brass), so it never reads as a real item. Transparent background, square.
+       Original artwork, no game asset. -->
+  <defs>
+    <linearGradient id="ph-paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9AA2A8"/>
+      <stop offset="1" stop-color="#6E777E"/>
+    </linearGradient>
+    <linearGradient id="ph-fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B4B9BD"/>
+      <stop offset="1" stop-color="#8A949C"/>
+    </linearGradient>
+    <radialGradient id="ph-seal" cx="0.4" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#B89A5E"/>
+      <stop offset="1" stop-color="#6E5C3E"/>
+    </radialGradient>
+  </defs>
+  <!-- soft ground shadow -->
+  <ellipse cx="32" cy="55" rx="21" ry="3.5" fill="#04080C" opacity="0.35"/>
+  <!-- wrapped bundle -->
+  <path d="M10 22 L32 12 L54 22 L54 46 L32 56 L10 46 Z" fill="url(#ph-paper)" stroke="#4A5359" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M10 22 L32 32 L54 22 L32 12 Z" fill="url(#ph-fold)" stroke="#4A5359" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M32 32 L32 56" stroke="#4A5359" stroke-width="1.5"/>
+  <!-- twine -->
+  <path d="M21 17 L43 27 L43 51 M43 17 L21 27 L21 51" fill="none" stroke="#857150" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+  <!-- seal with a question mark -->
+  <circle cx="32" cy="34" r="8" fill="url(#ph-seal)" stroke="#4A3D28" stroke-width="1.2"/>
+  <path d="M29.2 31.6 a2.9 2.9 0 1 1 4.2 2.6 c-1 .5-1.4 1.1-1.4 2.1" fill="none" stroke="#EEE8D9" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="32" cy="39" r="1.1" fill="#EEE8D9"/>
+</svg>
